@@ -14,25 +14,26 @@ COPY frontend/src/ ./src/
 # URLs (same-origin) in Docker/Kubernetes behind any port or reverse proxy.
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
-RUN npm ci
+RUN npm ci --ignore-scripts
 RUN npm run build
 
-# Python dependency builder (compiles C extensions like zstandard without shipping gcc in runtime)
+# Python dependency builder (verifies uv.lock SHA-256 hashes and compiles C extensions without shipping gcc in runtime)
 FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS python-builder
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /usr/local/bin/uv
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
 
 WORKDIR /build
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade setuptools \
-    && pip install --no-cache-dir -r requirements.txt \
-    && pip uninstall -y pip wheel
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
 
 # Main application container
 FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e

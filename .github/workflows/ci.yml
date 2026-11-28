@@ -38,11 +38,14 @@ jobs:
       - name: Install build tools for C extensions
         run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 
-      - name: Install dependencies
-        run: pip install --no-cache-dir -r requirements.txt pip-audit
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --no-install-project
 
       - name: Audit Python dependencies (OSV / PyPI)
-        run: pip-audit --strict --progress-spinner off
+        run: uv run pip-audit --strict --progress-spinner off
 
       - name: Run pytest
-        run: pytest -q
+        run: uv run pytest -q
