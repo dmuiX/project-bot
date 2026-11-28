@@ -47,14 +47,14 @@ class TestDockerfileContent:
             "Dockerfile startet nicht gunicorn mit wsgi:app als Einstiegspunkt"
         )
 
-    def test_copies_requirements_txt(self):
-        assert "COPY requirements.txt" in self.src, (
-            "Dockerfile kopiert requirements.txt nicht"
+    def test_copies_uv_lockfiles(self):
+        assert "COPY pyproject.toml uv.lock" in self.src, (
+            "Dockerfile kopiert pyproject.toml und uv.lock nicht"
         )
 
-    def test_installs_pip_requirements(self):
-        assert "pip install" in self.src and "requirements.txt" in self.src, (
-            "Dockerfile führt pip install -r requirements.txt nicht aus"
+    def test_installs_locked_uv_dependencies(self):
+        assert "uv sync --frozen" in self.src, (
+            "Dockerfile führt uv sync --frozen nicht aus"
         )
 
     def test_no_hardcoded_api_keys(self):
@@ -86,8 +86,9 @@ class TestDockerfileContent:
 class TestReferencedFilesExist:
     """Alle im Dockerfile via COPY referenzierten Dateien und Verzeichnisse müssen existieren."""
 
-    def test_requirements_txt_exists(self):
-        assert (ROOT / "requirements.txt").exists()
+    def test_pyproject_and_uv_lock_exist(self):
+        assert (ROOT / "pyproject.toml").exists()
+        assert (ROOT / "uv.lock").exists()
 
     def test_frontend_package_json_exists(self):
         assert (ROOT / "frontend" / "package.json").exists(), (

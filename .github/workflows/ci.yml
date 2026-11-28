@@ -26,6 +26,8 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    container:
+      image: python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -33,14 +35,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
+      - name: Install build tools for C extensions
+        run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --no-install-project
+
+      - name: Audit Python dependencies (OSV / PyPI)
+        run: uv run pip-audit --strict --progress-spinner off
 
       - name: Run pytest
-        run: pytest -q
+        run: uv run pytest -q
