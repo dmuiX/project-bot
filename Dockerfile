@@ -17,11 +17,29 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm ci
 RUN npm run build
 
+# Python dependency builder (compiles C extensions like zstandard without shipping gcc in runtime)
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS python-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+WORKDIR /build
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade setuptools \
+    && pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip wheel
+
 # Main application container
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH"
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -52,16 +70,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libxrandr2 \
     libcairo2 \
     libpango-1.0-0 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.15/ensurepip
 
 WORKDIR /app
 
-# Copy Python requirements and install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade setuptools \
-    && pip install --no-cache-dir -r requirements.txt \
-    && pip uninstall -y pip wheel \
-    && rm -rf /usr/local/lib/python3.14/ensurepip
+# Copy prebuilt Python virtualenv from builder stage (no gcc, pip, or wheel in runtime)
+COPY --from=python-builder /opt/venv /opt/venv
 
 # Install Playwright browsers into a shared path readable by non-root user
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
