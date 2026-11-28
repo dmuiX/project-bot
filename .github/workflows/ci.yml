@@ -30,7 +30,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository]
+    uses: $/.github/workflows/security.yml
 
   pytest:
     needs: [security-gate]
