@@ -960,3 +960,5 @@ For issues and questions:
 | **Cosign (keyless)** | `push` to `main` (`docker-publish.yml`) | Signs published container image digests with SBOM and provenance | Publish gate |
 
 > **Notes:** The application and `pytest` run on Python 3.15; only the `guarddog` CLI runs isolated via `uvx --python 3.12` due to native wheel compatibility (`semgrep`, `yara-python`, `pygit2`). Any unfixable upstream CVE must be explicitly reviewed or time-boxed in `osv-scanner.toml`.
+
+See [docs/supply-chain-security.md](docs/supply-chain-security.md) for the full lifecycle and scanner rationale.
