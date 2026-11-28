@@ -39,7 +39,10 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 
       - name: Install dependencies
-        run: pip install --no-cache-dir -r requirements.txt
+        run: pip install --no-cache-dir -r requirements.txt pip-audit
+
+      - name: Audit Python dependencies (OSV / PyPI)
+        run: pip-audit --strict --progress-spinner off
 
       - name: Run pytest
         run: pytest -q
