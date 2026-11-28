@@ -69,7 +69,7 @@ jobs:
       scan-args: |-
         -r
         .
-      fail-on-vuln: false
+      fail-on-vuln: true
 
   guarddog:
     name: Supply-Chain Malware Heuristics (GuardDog)
