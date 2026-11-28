@@ -24,7 +24,7 @@ permissions:
 jobs:
   zizmor:
     name: Workflow Security (zizmor)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout repository
@@ -39,7 +39,7 @@ jobs:
 
   trivy-fs:
     name: Lockfile Scan (Trivy FS)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout repository
