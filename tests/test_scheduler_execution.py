@@ -207,12 +207,12 @@ class TestInterpreterSubstitution(unittest.TestCase):
     """python/python3 in cmd_parts muss durch sys.executable ersetzt werden."""
 
     def test_python3_replaced_by_sys_executable(self):
-        cmd_parts = _captured_popen_cmd("python3 run_script.py")
+        cmd_parts = _captured_popen_cmd("python3 main.py")
         self.assertEqual(cmd_parts[0], sys.executable,
             "python3 muss durch sys.executable ersetzt werden")
 
     def test_python_replaced_by_sys_executable(self):
-        cmd_parts = _captured_popen_cmd("python run_script.py")
+        cmd_parts = _captured_popen_cmd("python main.py")
         self.assertEqual(cmd_parts[0], sys.executable,
             "python muss durch sys.executable ersetzt werden")
 
