@@ -944,3 +944,21 @@ For issues and questions:
 - **server_control.sh**: Utility for managing the backend server (start/stop/restart)
 - **docker-setup.sh**: Docker environment setup helper
 - **SCHEDULING_SYSTEM_README.md**: Detailed scheduler documentation
+
+
+## Supply-Chain Security & CI Scanning
+
+| Check | Trigger | Scope | Blocks CI? |
+| --- | --- | --- | --- |
+| **Dependabot Cooldown** | Automated PRs | 3-day cooldown (`cooldown.default-days: 3`) before opening PRs for new releases | Preventive |
+| **zizmor** | PR, `push` to `main`, daily `03:17 UTC`, manual | `.github/workflows/**` (SHA pinning, template injection, permissions) + SARIF | Yes |
+| **osv-scanner** | PR, `push` to `main`, daily `03:17 UTC`, manual | `uv.lock`, `frontend/package-lock.json`, `.github/workflows/*.yml` against OSV.dev + OpenSSF `MAL-*` + SARIF | Yes (`fail-on-vuln: true`) |
+| **GuardDog** | PR, `push` to `main`, daily `03:17 UTC`, manual | Heuristic malware analysis on all PyPI (`uv.lock`) and npm (`frontend/package-lock.json`) dependencies | Yes |
+| **Trivy FS** | PR, `push` to `main`, daily `03:17 UTC`, manual | Secondary `HIGH`/`CRITICAL` library CVE table on lockfiles | Advisory (`osv-scanner` is the blocking gate) |
+| **pip-audit** | PR & `push` to `main` (`ci.yml`) | Python runtime dependencies (`pip-audit --strict`) | Yes |
+| **Socket Security & GitGuardian** | Every PR & `push` to `main` | Supply-chain risk signals & secret leak detection | PR status check |
+| **Cosign (keyless)** | `push` to `main` (`docker-publish.yml`) | Signs published container image digests with SBOM and provenance | Publish gate |
+
+> **Notes:** The application and `pytest` run on Python 3.15; only the `guarddog` CLI runs isolated via `uvx --python 3.12` due to native wheel compatibility (`semgrep`, `yara-python`, `pygit2`). Any unfixable upstream CVE must be explicitly reviewed or time-boxed in `osv-scanner.toml`.
+
+See [docs/supply-chain-security.md](docs/supply-chain-security.md) for the full lifecycle and scanner rationale.

@@ -1,0 +1,181 @@
+# Time-boxed exceptions for remaining frontend npm advisories after `npm audit fix`.
+# All entries expire on 2027-02-28 (90 days) to force periodic review/migration.
+# Any newly disclosed CVE or MAL-* malware advisory still fails CI (`fail-on-vuln: true`).
+
+# --- Dev-only build tooling: vite@4.5.14 / esbuild@0.18.20 (requires breaking Vite 8 migration) ---
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only esbuild advisory under vite@4.5.14; not bundled in production nginx static build."
+
+[[IgnoredVulns]]
+id = "GHSA-4w7w-66w2-5vf9"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-587h-7wmj-h5pm"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-698v-4r3x-3vcv"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-93m4-6634-74q7"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-9jrq-w75r-8gcw"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-c27g-q93r-2cwf"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-fx2h-pf6j-xcff"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-g4jq-h2w9-997c"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-jqfw-vq24-v9c3"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-r825-w8mm-5pxw"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-rq7h-c2jc-7f22"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+[[IgnoredVulns]]
+id = "GHSA-v6wh-96g9-6wx3"
+effectiveUntil = 2027-02-28
+reason = "Dev-server-only vite@4.5.14 advisory; requires breaking Vite major upgrade."
+
+# --- Dev-only Tailwind v3 / sucrase transitive build deps: glob@10.5.0, minimatch@9.0.9 ---
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+effectiveUntil = 2027-02-28
+reason = "Build-time-only glob@10.5.0 via sucrase/tailwindcss v3; not executed at runtime."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-02-28
+reason = "Build-time-only minimatch@9.0.9 via sucrase/tailwindcss v3; not executed at runtime."
+
+# --- Unmaintained @kangc/v-md-editor transitive deps (requires editor replacement in dedicated PR) ---
+[[IgnoredVulns]]
+id = "GHSA-22p9-wv53-3rq4"
+effectiveUntil = 2027-02-28
+reason = "Transitive linkify-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-v245-v573-v5vm"
+effectiveUntil = 2027-02-28
+reason = "Transitive linkify-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-253c-mchw-3w2r"
+effectiveUntil = 2027-02-28
+reason = "Transitive markdown-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-6v5v-wf23-fmfq"
+effectiveUntil = 2027-02-28
+reason = "Transitive markdown-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-6vfc-qv3f-vr6c"
+effectiveUntil = 2027-02-28
+reason = "Transitive markdown-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-r7fv-28h4-cvq7"
+effectiveUntil = 2027-02-28
+reason = "Transitive markdown-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-vfgh-jcmw-g37q"
+effectiveUntil = 2027-02-28
+reason = "Transitive markdown-it via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-238p-pmpm-9mq7"
+effectiveUntil = 2027-02-28
+reason = "Transitive katex via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-3wc5-fcw2-2329"
+effectiveUntil = 2027-02-28
+reason = "Transitive katex via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-64fm-8hw2-v72w"
+effectiveUntil = 2027-02-28
+reason = "Transitive katex via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-cg87-wmx4-v546"
+effectiveUntil = 2027-02-28
+reason = "Transitive katex via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-f98w-7cxr-ff2h"
+effectiveUntil = 2027-02-28
+reason = "Transitive katex via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-4qx8-w7c3-pj3p"
+effectiveUntil = 2027-02-28
+reason = "Transitive toml@3.0.0 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-82x6-q7mm-w9cf"
+effectiveUntil = 2027-02-28
+reason = "Transitive toml@3.0.0 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-9j65-hcg3-gc64"
+effectiveUntil = 2027-02-28
+reason = "Transitive toml@3.0.0 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-9qmh-m7c6-f92p"
+effectiveUntil = 2027-02-28
+reason = "Transitive toml@3.0.0 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-h895-cgqg-jf52"
+effectiveUntil = 2027-02-28
+reason = "Transitive toml@3.0.0 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-v5mp-jgw5-2x6j"
+effectiveUntil = 2027-02-28
+reason = "Transitive toml@3.0.0 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-grv7-fg5c-xmjg"
+effectiveUntil = 2027-02-28
+reason = "Transitive braces@2.3.2 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
+
+[[IgnoredVulns]]
+id = "GHSA-952p-6rrq-rcjv"
+effectiveUntil = 2027-02-28
+reason = "Transitive micromatch@3.1.10 via unmaintained @kangc/v-md-editor; no upstream fix without replacing editor."
