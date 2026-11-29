@@ -36,13 +36,32 @@ setup_logging()
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 4 * 1024 * 1024  # 4 MiB request body limit
 
 # SECURITY (Phase 0): CORS is restricted to localhost only.
 # The previous wildcard origins=["*"] combined with host='0.0.0.0' and debug=True
 # exposed the API and the Flask debugger to the entire local network without
 # authentication.  Only loopback origins are allowed until authentication is added.
 # TODO Phase 9: Add proper authentication (API key or session) before any public deployment.
-CORS(app, origins=["http://localhost:8002", "http://127.0.0.1:8002"])
+_ALLOWED_CORS_ORIGINS = {"http://localhost:8002", "http://127.0.0.1:8002"}
+CORS(app, origins=sorted(_ALLOWED_CORS_ORIGINS))
+
+@app.before_request
+def enforce_api_csrf_protection():
+    """Block cross-site simple POST/PUT/DELETE/PATCH requests to /api/."""
+    if request.method not in ("POST", "PUT", "DELETE", "PATCH"):
+        return None
+    if not request.path.startswith("/api/"):
+        return None
+    sec_fetch_site = (request.headers.get("Sec-Fetch-Site") or "").lower()
+    if sec_fetch_site == "cross-site":
+        return jsonify({"error": "Forbidden", "message": "Cross-site state-changing requests are not allowed"}), 403
+    origin = request.headers.get("Origin")
+    if origin:
+        expected_origin = request.host_url.rstrip("/")
+        if origin != expected_origin and origin not in _ALLOWED_CORS_ORIGINS:
+            return jsonify({"error": "Forbidden", "message": "Origin not allowed"}), 403
+    return None
 
 # Disable caching globally
 @app.after_request
@@ -2150,8 +2169,18 @@ def get_log_file(filename: str):
     logs_dir = Path("logs")
     log_file = logs_dir / filename
 
-    # Security check: ensure filename doesn't contain path traversal
+    # Security check: ensure filename doesn't contain path traversal or symlink escape
     if ".." in filename or "/" in filename or "\\" in filename:
+        return jsonify(APIErrorResponse(
+            error="InvalidFilename",
+            message="Invalid filename",
+            code=400,
+            timestamp=datetime.now().isoformat()
+        ).model_dump()), 400
+
+    resolved_logs = logs_dir.resolve()
+    resolved_file = log_file.resolve()
+    if not resolved_file.is_relative_to(resolved_logs):
         return jsonify(APIErrorResponse(
             error="InvalidFilename",
             message="Invalid filename",

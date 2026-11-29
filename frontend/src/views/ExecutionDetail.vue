@@ -247,8 +247,13 @@ export default {
           const highlighted = hljs.highlight(content, { language: 'plaintext' }).value
           return highlighted
         } catch (e2) {
-          // If highlighting fails, return plain text
-          return content
+          // If highlighting fails, return HTML-escaped plain text for v-html safety
+          return String(content)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
         }
       }
     }

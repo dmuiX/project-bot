@@ -95,13 +95,7 @@ class MarkdownRenderer:
         frontmatter["source_url"] = schema.get("url", "")
         frontmatter["state"] = "scraped"
 
-        # Convert to YAML format
-        yaml_lines = []
-        for key, value in frontmatter.items():
-            if isinstance(value, str):
-                # Escape quotes if needed
-                yaml_lines.append(f'{key}: "{value}"')
-            else:
-                yaml_lines.append(f"{key}: {value}")
+        # Convert to YAML format safely (prevents YAML frontmatter injection)
+        import yaml
 
-        return "\n".join(yaml_lines)
+        return yaml.safe_dump(frontmatter, sort_keys=False, allow_unicode=True).strip()

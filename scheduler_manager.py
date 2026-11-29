@@ -670,20 +670,31 @@ class SchedulerManager:
 
     def _validate_script_parameters(self, script_name: str, cmd_parts: List[str], result: ValidationResult):
         """Validate script-specific parameters"""
+        # Security: block path-selecting flags that could target arbitrary files or configs
+        blocked_path_flags = {
+            '--config', '--cv', '--cv-file', '--output-dir',
+            '--projects-dir', '--ledger', '--project-file',
+        }
+        for arg in cmd_parts[2:]:
+            flag_name = arg.split('=', 1)[0]
+            if flag_name in blocked_path_flags:
+                result.add_error(f"Disallowed path-selecting parameter '{flag_name}' for scheduled execution")
+                return
+
         # Get available scripts and their supported parameters
         supported_scripts = {
             'main.py': {
                 'flags': ['--email-ingest', '--rss-ingest', '--full-workflow', '--generate-applications', 
                          '--no-applications', '--dry-run', '--no-purge'],
-                'params': ['--provider', '--output-dir', '--application-threshold', '--cv-file', '--config']
+                'params': ['--provider', '--application-threshold']
             },
             'evaluate_projects.py': {
                 'flags': ['--pre-eval-only', '--force-evaluation'],
-                'params': ['--config', '--cv', '--project-file']
+                'params': []
             },
             'file_purger.py': {
                 'flags': ['--dry-run', '--force'],
-                'params': ['--config', '--categories']
+                'params': ['--categories']
             }
         }
 
@@ -1007,16 +1018,15 @@ class SchedulerManager:
 
             working_dir = os.path.dirname(os.path.abspath(__file__))
 
-            # Prepare environment (block interpreter/linker injection variables)
-            blocked_env_prefixes = ('PYTHON', 'LD_', 'DYLD_')
-            blocked_env_keys = {'PATH', 'HOME', 'BASH_ENV', 'ENV', 'SHELL', 'IFS'}
+            # Prepare environment (strict allowlist prevents proxy/endpoint/interpreter overrides)
+            allowed_env_keys = {'TZ', 'LOG_LEVEL', 'LLM_ENABLED'}
             env = os.environ.copy()
             if cmd_step.environment:
                 for key, val in cmd_step.environment.items():
                     upper = str(key).upper()
-                    if upper in blocked_env_keys or upper.startswith(blocked_env_prefixes):
-                        raise ValueError(f"Blocked unsafe environment variable: {key}")
-                    env[str(key)] = str(val)
+                    if upper not in allowed_env_keys:
+                        raise ValueError(f"Blocked disallowed environment variable: {key}")
+                    env[upper] = str(val)
 
             # Execute command
             process = subprocess.Popen(
