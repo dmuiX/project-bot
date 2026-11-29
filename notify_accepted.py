@@ -155,12 +155,16 @@ def _render_card_html(item: Dict[str, Any]) -> str:
         if item.get("snippet")
         else ""
     )
+    from urllib.parse import urlparse
+
+    raw_url = (item.get("url") or "").strip()
+    safe_url = raw_url if urlparse(raw_url).scheme in ("http", "https") else ""
     cta_html = (
-        f"<div style='margin-top:14px;'><a href='{html.escape(item['url'], quote=True)}' "
+        f"<div style='margin-top:14px;'><a href='{html.escape(safe_url, quote=True)}' "
         "style='display:inline-block;padding:8px 14px;background:#2563eb;color:#ffffff;"
         "text-decoration:none;border-radius:7px;font-weight:600;font-size:13px;'>"
         "Ausschreibung öffnen →</a></div>"
-        if item["url"]
+        if safe_url
         else ""
     )
     return (
