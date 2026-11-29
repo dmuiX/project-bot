@@ -521,13 +521,32 @@ class SchedulerManager:
             result.add_error("Commands must start with 'python' or 'python3'")
             return result
 
-        # Validate script exists
+        # Validate script is in the explicit allowlist (prevents arbitrary script execution)
+        allowed_scripts = {
+            'main.py',
+            'evaluate_projects.py',
+            'file_purger.py',
+            'run_search_groups_rss.py',
+            'ingest_projects.py',
+            'email_agent.py',
+            'notify_accepted.py',
+            'backfill_prescoring.py',
+            'rss_feed_pipeline.py',
+            'search_group_dispatcher.py',
+            'application_generator.py',
+        }
         script_name = cmd_parts[1]
-        script_path = Path(script_name)
-        
-        # Security: prevent path traversal
+        raw_script_path = Path(script_name)
+
+        if raw_script_path.name not in allowed_scripts or len(raw_script_path.parts) != 1:
+            result.add_error(f"Script not allowed: {script_name}")
+            return result
+
+        # Security: prevent path traversal (anchor to project directory)
+        project_dir = Path(os.path.dirname(os.path.abspath(__file__))).resolve()
+        script_path = (project_dir / raw_script_path.name).resolve()
         try:
-            script_path.resolve().relative_to(Path.cwd().resolve())
+            script_path.relative_to(project_dir)
         except ValueError:
             result.add_error(f"Script path outside working directory: {script_name}")
             return result
@@ -968,6 +987,18 @@ class SchedulerManager:
             # Parse command
             cmd_parts = shlex.split(cmd_step.command)
 
+            # Defense-in-depth: validate command before execution
+            validation = self.validate_cli_command(cmd_step.command)
+            if not validation.valid:
+                step_result.update({
+                    'completed_at': datetime.now().isoformat(),
+                    'exit_code': -1,
+                    'output': '',
+                    'error': f"Command rejected by security policy: {'; '.join(validation.errors)}",
+                    'success': False,
+                })
+                return step_result
+
             # Replace bare 'python' / 'python3' with the interpreter that is
             # running the server — ensures the correct venv is used even when
             # launchd's PATH does not include the venv bin directory.
@@ -976,10 +1007,16 @@ class SchedulerManager:
 
             working_dir = os.path.dirname(os.path.abspath(__file__))
 
-            # Prepare environment
+            # Prepare environment (block interpreter/linker injection variables)
+            blocked_env_prefixes = ('PYTHON', 'LD_', 'DYLD_')
+            blocked_env_keys = {'PATH', 'HOME', 'BASH_ENV', 'ENV', 'SHELL', 'IFS'}
             env = os.environ.copy()
             if cmd_step.environment:
-                env.update(cmd_step.environment)
+                for key, val in cmd_step.environment.items():
+                    upper = str(key).upper()
+                    if upper in blocked_env_keys or upper.startswith(blocked_env_prefixes):
+                        raise ValueError(f"Blocked unsafe environment variable: {key}")
+                    env[str(key)] = str(val)
 
             # Execute command
             process = subprocess.Popen(

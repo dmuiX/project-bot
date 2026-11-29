@@ -234,7 +234,7 @@ def handle_api_errors(f):
             logger.error(f"API Error in {f.__name__}: {e}")
             return jsonify(APIErrorResponse(
                 error="InternalServerError",
-                message=str(e),
+                message="An internal server error occurred",
                 code=500,
                 timestamp=datetime.now().isoformat()
             ).model_dump()), 500
@@ -692,21 +692,28 @@ def generate_manual_project_template(project_id: str, title: str, company: Optio
     # Clean title for filename compatibility
     clean_title = re.sub(r'[^\w\s-]', '', title).strip().replace(' ', '_')
 
+    frontmatter_data = {
+        'collected_at': scraped_date,
+        'collection_channel': 'manual',
+        'company': company or 'Your Company Name',
+        'provider_id': 'manual',
+        'provider_name': 'manual',
+        'reference_id': project_id,
+        'scraped_date': scraped_date,
+        'source_url': f'https://manual-entry.com/project/{project_id}',
+        'state': 'empty',
+        'state_history': [
+            {
+                'note': 'Manual project created',
+                'state': 'empty',
+                'timestamp': scraped_date,
+            }
+        ],
+        'title': title,
+    }
+    frontmatter_yaml = yaml.safe_dump(frontmatter_data, sort_keys=False, allow_unicode=True).strip()
     template = f"""---
-collected_at: '{scraped_date}'
-collection_channel: manual
-company: {company or 'Your Company Name'}
-provider_id: manual
-provider_name: manual
-reference_id: '{project_id}'
-scraped_date: '{scraped_date}'
-source_url: https://manual-entry.com/project/{project_id}
-state: empty
-state_history:
-- note: 'Manual project created'
-  state: empty
-  timestamp: '{scraped_date}'
-title: {title}
+{frontmatter_yaml}
 ---
 
 # {title}
