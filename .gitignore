@@ -8,6 +8,7 @@ CV_*.md
 local-profile/
 
 # Generated/Runtime Data Files
+data/schedules.json
 applications_status.json
 processed_projects.log
 dashboard/applications_status.json
