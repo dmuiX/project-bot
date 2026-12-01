@@ -39,30 +39,13 @@ def test_module_imports_without_error(module_name):
             pytest.fail(f"Modul '{module_name}' nicht importierbar: {e}")
 
 
-def test_application_generator_no_legacy_langchain():
-    """application_generator.py darf keine veralteten LangChain-Imports enthalten."""
+def test_application_generator_no_langchain():
+    """application_generator.py soll direkt native SDKs statt LangChain nutzen."""
     from pathlib import Path
     src = (Path(__file__).parent.parent / "application_generator.py").read_text(encoding="utf-8")
-    # Diese Pfade wurden in LangChain 1.x entfernt
-    assert "from langchain.chains import LLMChain" not in src, (
-        "langchain.chains.LLMChain ist in LangChain 1.x entfernt – Phase-0-Fix fehlt"
+    assert "langchain" not in src.lower(), (
+        "application_generator.py enthält noch LangChain-Referenzen"
     )
-    assert "from langchain.prompts import PromptTemplate" not in src, (
-        "langchain.prompts.PromptTemplate ist in LangChain 1.x entfernt – Phase-0-Fix fehlt"
-    )
-    assert "from langchain.chat_models import ChatOpenAI" not in src, (
-        "langchain.chat_models.ChatOpenAI ist in LangChain 1.x entfernt – Phase-0-Fix fehlt"
-    )
-
-
-def test_application_generator_uses_lcel():
-    """application_generator.py soll LCEL (prompt | llm) statt LLMChain nutzen."""
-    from pathlib import Path
-    src = (Path(__file__).parent.parent / "application_generator.py").read_text(encoding="utf-8")
-    assert "from langchain_core.prompts import PromptTemplate" in src, (
-        "application_generator.py importiert PromptTemplate nicht aus langchain_core"
-    )
-    # LCEL-Komposition
-    assert "self.prompt | self.chat" in src, (
-        "application_generator.py nutzt nicht das LCEL-Muster (prompt | llm)"
-    )
+    assert "from openai import OpenAI" in src
+    assert "from anthropic import Anthropic" in src
+    assert "from google import genai" in src

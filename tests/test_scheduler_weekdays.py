@@ -11,12 +11,12 @@ from datetime import datetime, timedelta
 
 import pytest
 from apscheduler.triggers.cron import CronTrigger
-from pytz import timezone
+from zoneinfo import ZoneInfo
 
 from scheduler_manager import build_cron_trigger, normalize_cron_weekdays
 
-BERLIN = timezone("Europe/Berlin")
-MONDAY = BERLIN.localize(datetime(2026, 10, 12))       # ein Montag
+BERLIN = ZoneInfo("Europe/Berlin")
+MONDAY = datetime(2026, 10, 12, tzinfo=BERLIN)         # ein Montag
 DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 

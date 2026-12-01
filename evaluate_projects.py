@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple, Dict, Any, Callable
 
 import yaml
-import google.generativeai as genai
+from google import genai
 from anthropic import Anthropic, APIStatusError as AnthropicAPIStatusError
 from openai import OpenAI, RateLimitError, AuthenticationError
 
@@ -268,10 +268,9 @@ def analyze_with_llm(cv_content: str, project_offer: str, config: Dict[str, Any]
 
         elif provider == 'Google':
             logger.debug("🔧 Initializing Google Gemini client...")
-            genai.configure(api_key=api_key)
-            genai_model = genai.GenerativeModel(model)
+            client = genai.Client(api_key=api_key)
             logger.debug("📡 Making Google Gemini API call...")
-            response = genai_model.generate_content(prompt)
+            response = client.models.generate_content(model=model, contents=prompt)
             logger.debug("✅ Google Gemini response received")
             # Clean up the response to extract only the JSON part
             text_response = response.text.strip()
