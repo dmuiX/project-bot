@@ -72,27 +72,25 @@
 
     <!-- Editor -->
     <div v-else class="editor-container" :class="{ 'preview-left': previewPosition === 'left' }">
-      <v-md-editor
+      <MdPreview
+        v-if="editorMode === 'preview'"
+        :model-value="markdownContent"
+        language="en-US"
+        preview-theme="vuepress"
+        class="markdown-editor-component markdown-preview-only"
+      />
+      <MdEditor
+        v-else
         ref="editorRef"
         v-model="markdownContent"
-        :height="'calc(100vh - 80px)'"
-        :mode="editorMode"
-        :toolbarConfig="{
-          toc: {
-            includeLevel: [1, 6],
-            open: true,
-            listType: 'ol',
-            showLevel: true
-          }
-        }"
-        :editorConfig="{
-          lineWrapping: true,
-          styleActiveLine: true,
-          lineNumbers: false
-        }"
+        language="en-US"
+        preview-theme="vuepress"
+        :preview="editorMode === 'split'"
+        :toolbars-exclude="['github', 'htmlPreview']"
         class="markdown-editor-component"
-        @save="handleSave"
-        @change="onEditorChange"
+        style="height: calc(100vh - 80px)"
+        @on-save="handleSave"
+        @on-change="onEditorChange"
       />
     </div>
 
@@ -183,6 +181,8 @@
 <script setup>
 import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { MdEditor, MdPreview } from 'md-editor-v3'
+import 'md-editor-v3/lib/style.css'
 import { markdownApi } from '../services/api.js'
 import { useProjectsStore } from '../stores/projects'
 import ProjectActions from '../components/ProjectActions.vue';
@@ -682,59 +682,20 @@ const insertTimestamp = async () => {
     const timestamp = getCurrentTimestamp()
     console.log('🕐 Generated timestamp:', timestamp)
     
-    // Method 1: Use document.execCommand for direct DOM insertion (most reliable)
-    const activeElement = document.activeElement
-    if (activeElement && activeElement.tagName === 'TEXTAREA') {
-      console.log('🔧 Using document.execCommand insertText')
-      activeElement.focus()
-      
-      // Modern browsers support insertText
-      if (document.execCommand('insertText', false, timestamp)) {
-        console.log('✅ Timestamp inserted via execCommand insertText')
-        // Trigger change event to update v-model
-        activeElement.dispatchEvent(new Event('input', { bubbles: true }))
-        activeElement.dispatchEvent(new Event('change', { bubbles: true }))
-        return
-      }
-    }
-    
-    // Method 2: Try v-md-editor insert method
+    // Method 1: Use md-editor-v3 insert API (inserts directly at CodeMirror 6 cursor)
     if (editorRef.value && typeof editorRef.value.insert === 'function') {
-      console.log('🔧 Using v-md-editor insert method')
-      try {
-        await editorRef.value.insert(timestamp)
-        console.log('✅ Timestamp inserted via editor.insert()')
-        return
-      } catch (insertError) {
-        console.warn('⚠️ v-md-editor insert failed:', insertError)
-      }
-    }
-    
-    // Method 3: Try CodeMirror instance
-    if (editorRef.value && editorRef.value.codemirrorInstance) {
-      const cm = editorRef.value.codemirrorInstance
-      console.log('📝 CodeMirror instance available')
-      console.log('📍 Current cursor before insertion:', cm.getCursor())
-      
-      cm.replaceSelection(timestamp)
-      cm.focus()
-      
-      console.log('✅ Timestamp inserted via CodeMirror replaceSelection')
-      
-      setTimeout(() => {
-        const finalCursor = cm.getCursor()
-        console.log('📍 Final cursor position:', finalCursor)
-      }, 100)
-      
+      editorRef.value.insert(() => ({
+        targetValue: timestamp,
+        select: false,
+        deviationStart: 0,
+        deviationEnd: 0,
+      }))
       return
     }
-    
-    // Method 4: Fallback append to content
-    console.log('⚠️ All methods failed, appending to end')
+
+    // Method 2: Fallback append to content
     const currentContent = markdownContent.value || ''
-    const newContent = currentContent + '\n' + timestamp
-    markdownContent.value = newContent
-    console.log('✅ Timestamp appended to end:', timestamp)
+    markdownContent.value = currentContent + '\n' + timestamp
     
   } catch (error) {
     console.error('❌ Failed to insert timestamp:', error)
@@ -1083,171 +1044,44 @@ defineExpose({ onUnmounted })
 
 
 
-/* Improve wrapping in CodeMirror editor (no breaking inside words) */
-:deep(.v-md-editor .CodeMirror-wrap .CodeMirror-line),
-:deep(.v-md-editor .CodeMirror-wrap .CodeMirror-line > span),
-:deep(.v-md-editor .CodeMirror-wrap pre) {
-  white-space: pre-wrap;      /* allow soft wrap */
-  word-break: normal;         /* do not break inside words */
-  overflow-wrap: break-word;  /* break very long tokens if needed */
+.markdown-preview-only {
+  height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 1.5rem 2rem;
+  background: #ffffff;
 }
 
-/* V-MD-Editor Preview Styles - Left Alignment Fix */
-:deep(.v-md-editor-preview),
-:deep(.v-md-editor__preview),
-:deep(.v-md-editor-preview-wrapper),
-:deep(.vuepress-markdown-body) {
+/* Improve wrapping in CodeMirror 6 editor (no breaking inside words) */
+:deep(.md-editor .cm-content),
+:deep(.md-editor .cm-line) {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-align: left !important;
+}
+
+/* md-editor-v3 Preview Styles - Left Alignment & Typography */
+:deep(.md-editor-preview),
+:deep(.md-editor-preview-wrapper) {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.7;
   text-align: left !important;
 }
 
-/* Ensure the editor (CodeMirror) text is left-aligned */
-:deep(.v-md-editor .CodeMirror),
-:deep(.v-md-editor .CodeMirror pre),
-:deep(.v-md-editor .CodeMirror-lines),
-:deep(.v-md-editor .CodeMirror-code) {
+:deep(.md-editor-preview p),
+:deep(.md-editor-preview h1),
+:deep(.md-editor-preview h2),
+:deep(.md-editor-preview h3),
+:deep(.md-editor-preview h4),
+:deep(.md-editor-preview h5),
+:deep(.md-editor-preview h6),
+:deep(.md-editor-preview ul),
+:deep(.md-editor-preview ol),
+:deep(.md-editor-preview li),
+:deep(.md-editor-preview blockquote),
+:deep(.md-editor-preview div) {
   text-align: left !important;
-}
-:deep(.v-md-editor-preview > div),
-:deep(.v-md-editor__preview > div),
-:deep(.vuepress-markdown-body > div) {
-  text-align: left !important;
-}
-
-:deep(.v-md-editor-preview p),
-:deep(.v-md-editor-preview h1),
-:deep(.v-md-editor-preview h2),
-:deep(.v-md-editor-preview h3),
-:deep(.v-md-editor-preview h4),
-:deep(.v-md-editor-preview h5),
-:deep(.v-md-editor-preview h6),
-:deep(.v-md-editor-preview ul),
-:deep(.v-md-editor-preview ol),
-:deep(.v-md-editor-preview li),
-:deep(.v-md-editor-preview blockquote),
-:deep(.v-md-editor-preview div),
-:deep(.v-md-editor__preview p),
-:deep(.v-md-editor__preview h1),
-:deep(.v-md-editor__preview h2),
-:deep(.v-md-editor__preview h3),
-:deep(.v-md-editor__preview h4),
-:deep(.v-md-editor__preview h5),
-:deep(.v-md-editor__preview h6),
-:deep(.v-md-editor__preview ul),
-:deep(.v-md-editor__preview ol),
-:deep(.v-md-editor__preview li),
-:deep(.v-md-editor__preview blockquote),
-:deep(.v-md-editor__preview div),
-:deep(.vuepress-markdown-body p),
-:deep(.vuepress-markdown-body h1),
-:deep(.vuepress-markdown-body h2),
-:deep(.vuepress-markdown-body h3),
-:deep(.vuepress-markdown-body h4),
-:deep(.vuepress-markdown-body h5),
-:deep(.vuepress-markdown-body h6),
-:deep(.vuepress-markdown-body ul),
-:deep(.vuepress-markdown-body ol),
-:deep(.vuepress-markdown-body li),
-:deep(.vuepress-markdown-body blockquote),
-:deep(.vuepress-markdown-body div) {
-  text-align: left !important;
-}
-
-/* Additional fallback selectors for any markdown content */
-:deep([class*="markdown"]),
-:deep([class*="preview"]) {
-  text-align: left !important;
-}
-
-:deep([class*="markdown"] *),
-:deep([class*="preview"] *) {
-  text-align: left !important;
-}
-
-/* Improve preview typography spacing */
-:deep(.v-md-editor-preview),
-:deep(.v-md-editor__preview),
-:deep(.vuepress-markdown-body) {
-  line-height: 1.7;
-}
-
-/* Paragraph spacing */
-:deep(.v-md-editor-preview p),
-:deep(.v-md-editor__preview p),
-:deep(.vuepress-markdown-body p) {
-  margin: 0.5rem 0 1rem;
-}
-
-/* Headings spacing */
-:deep(.v-md-editor-preview h1),
-:deep(.v-md-editor__preview h1),
-:deep(.vuepress-markdown-body h1) {
-  margin: 1.5rem 0 0.75rem;
-  line-height: 1.25;
-}
-:deep(.v-md-editor-preview h2),
-:deep(.v-md-editor__preview h2),
-:deep(.vuepress-markdown-body h2) {
-  margin: 1.25rem 0 0.75rem;
-  line-height: 1.3;
-}
-:deep(.v-md-editor-preview h3),
-:deep(.v-md-editor__preview h3),
-:deep(.vuepress-markdown-body h3) {
-  margin: 1rem 0 0.5rem;
-  line-height: 1.35;
-}
-:deep(.v-md-editor-preview h4),
-:deep(.v-md-editor__preview h4),
-:deep(.vuepress-markdown-body h4),
-:deep(.v-md-editor-preview h5),
-:deep(.v-md-editor__preview h5),
-:deep(.vuepress-markdown-body h5),
-:deep(.v-md-editor-preview h6),
-:deep(.v-md-editor__preview h6),
-:deep(.vuepress-markdown-body h6) {
-  margin: 0.75rem 0 0.5rem;
-}
-
-/* Lists spacing */
-:deep(.v-md-editor-preview ul),
-:deep(.v-md-editor-preview ol),
-:deep(.v-md-editor__preview ul),
-:deep(.v-md-editor__preview ol),
-:deep(.vuepress-markdown-body ul),
-:deep(.vuepress-markdown-body ol) {
-  margin: 0.75rem 0 1rem;
-  padding-left: 1.5rem;
-}
-
-/* Blockquote styling */
-:deep(.v-md-editor-preview blockquote),
-:deep(.v-md-editor__preview blockquote),
-:deep(.vuepress-markdown-body blockquote) {
-  margin: 1rem 0;
-  padding: 0.75rem 1rem;
-  border-left: 4px solid #e5e7eb;
-  background: #f9fafb;
-  color: #374151;
-}
-
-/* Code blocks */
-:deep(.v-md-editor-preview pre),
-:deep(.v-md-editor__preview pre),
-:deep(.vuepress-markdown-body pre) {
-  margin: 1rem 0;
-  padding: 0.75rem 1rem;
-  border-radius: 6px;
-  overflow: auto;
-}
-
-/* Horizontal rule spacing */
-:deep(.v-md-editor-preview hr),
-:deep(.v-md-editor__preview hr),
-:deep(.vuepress-markdown-body hr) {
-  margin: 1.25rem 0;
 }
 
 /* Modal Styles */

@@ -60,14 +60,23 @@ class EmailAgent:
             ImportError: If adapter module cannot be imported
             AttributeError: If adapter class cannot be found
         """
-        # Try to import provider-specific adapter
+        # Load provider-specific adapter from an explicit allowlist (no dynamic module names)
         try:
-            module_name = f"scraping_adapters.{provider_id}"
-            module = importlib.import_module(module_name)
-            adapter_class_name = f"{provider_id.title()}Adapter"
-            adapter_class = getattr(module, adapter_class_name)
+            if provider_id == "freelance":
+                from scraping_adapters.freelance import FreelanceAdapter as adapter_class
+            elif provider_id == "freelancermap":
+                from scraping_adapters.freelancermap import FreelancermapAdapter as adapter_class
+            elif provider_id == "gulp":
+                from scraping_adapters.gulp import GulpAdapter as adapter_class
+            elif provider_id == "solcom":
+                from scraping_adapters.solcom import SolcomAdapter as adapter_class
+            elif provider_id == "default":
+                from scraping_adapters.default import DefaultAdapter as adapter_class
+            else:
+                raise ImportError(f"Unsupported adapter provider: {provider_id!r}")
+
             adapter = adapter_class(provider_id, provider_config)
-            self.logger.debug(f"Loaded provider-specific adapter: {adapter_class_name}")
+            self.logger.debug(f"Loaded provider-specific adapter: {adapter_class.__name__}")
             return adapter
         except (ImportError, AttributeError) as e:
             self.logger.warning(f"Provider-specific adapter not found for {provider_id}, falling back to default", extra={
