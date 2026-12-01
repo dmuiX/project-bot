@@ -16,26 +16,11 @@ from typing import Dict, Any, Optional, Tuple, List
 
 import yaml
 from anthropic import Anthropic, APIStatusError as AnthropicAPIStatusError
+from google import genai
+from google.genai import types as genai_types
 from openai import OpenAI, RateLimitError, AuthenticationError
-import google.generativeai as genai
 
 from state_manager import ProjectStateManager
-
-# Import LangChain components
-# Phase 0 fix: langchain.prompts, langchain.chains, langchain.chat_models were
-# removed in LangChain 1.x. Use langchain_core and langchain_openai instead.
-from langchain_core.prompts import PromptTemplate
-from langchain_openai import ChatOpenAI
-
-try:
-    from langchain_anthropic import ChatAnthropic
-except ImportError:
-    ChatAnthropic = None
-
-try:
-    from langchain_google_genai import ChatGoogleGenerativeAI
-except ImportError:
-    ChatGoogleGenerativeAI = None
 
 # Import tiktoken for token counting
 try:
@@ -105,17 +90,8 @@ class ApplicationGenerator:
         # Initialize the German prompt template (exactly as-is from legacy app)
         self.template = self._get_german_template()
 
-        # Create prompt template
-        self.prompt = PromptTemplate(
-            input_variables=["skills", "project_requirements"],
-            template=self.template,
-        )
-
-        # Initialize LLM
-        self.chat = self._initialize_llm()
-
-        # Create LLM chain using LCEL (Phase 0: LLMChain removed in LangChain 1.x)
-        self.chain = self.prompt | self.chat
+        # Initialize native LLM client
+        self.client = self._initialize_llm()
 
     def _validate_config(self) -> None:
         """
@@ -254,42 +230,22 @@ Gehaltsvorstellung: 120,- € pro Stunde
 
     def _initialize_llm(self):
         """
-        Initialize the LLM based on provider and model.
+        Initialize the native LLM SDK client based on provider.
 
         Returns:
-            Initialized LLM instance
+            Initialized native SDK client instance
 
         Raises:
             ValueError: If provider is unsupported
-            ImportError: If required packages are not installed
         """
         if self.model_provider == 'openai':
-            return ChatOpenAI(
-                model_name=self.model_name,
-                temperature=0,
-                max_tokens=self.model_config['max_tokens'],
-                openai_api_key=self.api_key
-            )
+            return OpenAI(api_key=self.api_key)
 
         elif self.model_provider == 'anthropic':
-            if ChatAnthropic is None:
-                raise ImportError("langchain_anthropic not installed. Run: pip install langchain-anthropic")
-            return ChatAnthropic(
-                model_name=self.model_name,
-                temperature=0,
-                max_tokens=self.model_config['max_tokens'],
-                anthropic_api_key=self.api_key
-            )
+            return Anthropic(api_key=self.api_key)
 
         elif self.model_provider == 'google':
-            if ChatGoogleGenerativeAI is None:
-                raise ImportError("langchain_google_genai not installed. Run: pip install langchain-google-genai")
-            return ChatGoogleGenerativeAI(
-                model=self.model_name,
-                temperature=0,
-                max_output_tokens=self.model_config['max_tokens'],
-                google_api_key=self.api_key
-            )
+            return genai.Client(api_key=self.api_key)
 
         else:
             raise ValueError(f"Unsupported provider: {self.model_provider}")
@@ -434,32 +390,54 @@ Gehaltsvorstellung: 120,- € pro Stunde
             Tuple of (application_text, tokens_used, cost)
         """
         # Calculate input tokens and cost
-        input_text = self.prompt.template.format(
+        input_text = self.template.format(
             skills=skills,
             project_requirements=project_requirements
         )
         input_tokens, input_cost = self.calculate_tokens_and_cost(input_text)
 
-        print(f"Content length of the chain in tokens: {input_tokens}")
+        print(f"Content length of the prompt in tokens: {input_tokens}")
         print(f"Cost for {input_tokens} tokens: ${input_cost:.4f}")
 
-        # Generate the application (Phase 0: chain.generate() → chain.invoke() via LCEL)
-        response = self.chain.invoke({
-            "skills": skills,
-            "project_requirements": project_requirements
-        })
-
-        # Extract the generated text (LCEL invoke returns AIMessage)
-        application_text = response.content
-
-        # Extract token usage from response metadata
+        # Generate the application via native provider SDK
         tokens_used = 0
-        usage_meta = getattr(response, "usage_metadata", None)
-        if usage_meta:
-            # langchain_core AIMessage carries usage_metadata dict
-            tokens_used = usage_meta.get("total_tokens",
-                          usage_meta.get("input_tokens", 0) + usage_meta.get("output_tokens", 0))
+        if self.model_provider == 'openai':
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                temperature=0,
+                max_tokens=self.model_config['max_tokens'],
+                messages=[{"role": "user", "content": input_text}],
+            )
+            application_text = response.choices[0].message.content or ""
+            if getattr(response, "usage", None):
+                tokens_used = response.usage.total_tokens or 0
+        elif self.model_provider == 'anthropic':
+            response = self.client.messages.create(
+                model=self.model_name,
+                temperature=0,
+                max_tokens=self.model_config['max_tokens'],
+                messages=[{"role": "user", "content": input_text}],
+            )
+            application_text = response.content[0].text if response.content else ""
+            if getattr(response, "usage", None):
+                tokens_used = (response.usage.input_tokens or 0) + (response.usage.output_tokens or 0)
+        elif self.model_provider == 'google':
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=input_text,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    max_output_tokens=self.model_config['max_tokens'],
+                ),
+            )
+            application_text = response.text or ""
+            usage_meta = getattr(response, "usage_metadata", None)
+            if usage_meta:
+                tokens_used = getattr(usage_meta, "total_token_count", 0) or 0
         else:
+            raise ValueError(f"Unsupported provider: {self.model_provider}")
+
+        if not tokens_used:
             # Fallback: estimate from text length
             tokens_used = int(len(application_text.split()) * 1.3)
 

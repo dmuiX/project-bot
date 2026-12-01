@@ -22,7 +22,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.executors.asyncio import AsyncIOExecutor
-from pytz import timezone
+from zoneinfo import ZoneInfo
 
 # Standard-Cron zählt Wochentage 0=Sonntag … 6=Samstag (7=Sonntag).
 # APScheduler zählt 0=Montag … 6=Sonntag: "1-5" liefe dort Dienstag–Samstag.
@@ -91,7 +91,7 @@ logger = logging.getLogger(__name__)
 
 # Constants
 SCHEDULES_FILE = Path("data/schedules.json")
-DEFAULT_TIMEZONE = timezone('Europe/Berlin')
+DEFAULT_TIMEZONE = ZoneInfo('Europe/Berlin')
 JOB_TIMEOUT_SECONDS = 1800  # 30 minutes timeout
 
 @dataclass
@@ -473,7 +473,7 @@ class SchedulerManager:
 
             # Create trigger (Wochentage nach Standard-Cron, siehe build_cron_trigger)
             trigger = build_cron_trigger(
-                schedule.cron_schedule, timezone(schedule.timezone))
+                schedule.cron_schedule, ZoneInfo(schedule.timezone))
 
             # Add job
             self.scheduler.add_job(
@@ -603,8 +603,7 @@ class SchedulerManager:
         # Validate timezone
         timezone_str = workflow_config.get('timezone', 'Europe/Berlin')
         try:
-            from pytz import timezone
-            timezone(timezone_str)
+            ZoneInfo(timezone_str)
             result.add_success(f"Timezone '{timezone_str}' is valid")
         except Exception:
             result.add_error(f"Invalid timezone: {timezone_str}")

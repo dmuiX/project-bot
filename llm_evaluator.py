@@ -1082,14 +1082,13 @@ class LLMEvaluator:
             return text, inp, out
 
         elif self._provider.lower() == "google":
-            import google.generativeai as genai
-            genai.configure(api_key=api_key)
-            model = genai.GenerativeModel(self._model)
-            response = model.generate_content(prompt)
-            text = response.text
-            # Google liefert keinen zuverlässigen Token-Count über die ältere API
-            inp = self._prompt_builder.estimate_tokens(prompt)
-            out = self._prompt_builder.estimate_tokens(text)
+            from google import genai
+            client = genai.Client(api_key=api_key)
+            response = client.models.generate_content(model=self._model, contents=prompt)
+            text = response.text or ""
+            usage = getattr(response, "usage_metadata", None)
+            inp = getattr(usage, "prompt_token_count", None) or self._prompt_builder.estimate_tokens(prompt)
+            out = getattr(usage, "candidates_token_count", None) or self._prompt_builder.estimate_tokens(text)
             return text, inp, out
 
         else:
