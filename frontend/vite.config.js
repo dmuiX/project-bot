@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
 import { execSync } from 'child_process'
 
 // Function to get release tag (prioritizes env var, falls back to git)
@@ -24,7 +25,7 @@ function getReleaseTag() {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), tailwindcss()],
   define: {
     'import.meta.env.VITE_GITHUB_URL': JSON.stringify('https://github.com/andreaswittmann/project-bot'),
     'import.meta.env.VITE_RELEASE_TAG': JSON.stringify(getReleaseTag())

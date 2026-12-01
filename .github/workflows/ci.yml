@@ -58,3 +58,25 @@ jobs:
 
       - name: Run pytest
         run: uv run pytest -q
+
+  frontend-build:
+    needs: [security-gate]
+    runs-on: ubuntu-24.04
+    container:
+      image: node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_RELEASE_TAG: ci
+        run: npm run build
