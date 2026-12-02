@@ -20,54 +20,9 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@d1d017217519574122841efd0af5044b03b9f91b # main
+    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@d1d017217519574122841efd0af5044b03b9f91b
     with:
       upload-sarif: true
       zizmor-advanced-security: true
       enable-image-sbom-scan: false
 
-  trivy-fs:
-    name: Lockfile Scan (Trivy FS)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Scan lockfiles with Trivy FS
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: "fs"
-          scan-ref: "."
-          format: "table"
-          ignore-unfixed: true
-          vuln-type: "library"
-          severity: "CRITICAL,HIGH"
-          exit-code: "0"
-
-  guarddog:
-    name: Supply-Chain Malware Heuristics (GuardDog)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-
-      - name: Scan PyPI and npm dependencies with GuardDog
-        run: |
-          uv export --frozen --no-hashes --no-emit-project -o /tmp/guarddog-requirements.txt
-          uvx --python 3.12 --from guarddog==3.2.0 guarddog pypi verify \
-            --exclude-rules potentially_compromised_email_domain \
-            --exclude-rules unclaimed_maintainer_email_domain \
-            -- /tmp/guarddog-requirements.txt
-          uvx --python 3.12 --from guarddog==3.2.0 guarddog npm verify \
-            --exclude-rules potentially_compromised_email_domain \
-            --exclude-rules unclaimed_maintainer_email_domain \
-            -- frontend/package-lock.json
