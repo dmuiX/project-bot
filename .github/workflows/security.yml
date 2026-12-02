@@ -20,7 +20,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@d1d017217519574122841efd0af5044b03b9f91b # main
+    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@d1d017217519574122841efd0af5044b03b9f91b
     with:
       upload-sarif: true
       zizmor-advanced-security: true
