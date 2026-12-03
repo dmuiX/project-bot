@@ -76,9 +76,11 @@ jobs:
             CHART_VERSION="${BASE_VERSION}"
           fi
 
-          echo "owner_lower=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
-          echo "chart_version=${CHART_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "oci_repo=oci://${{ env.REGISTRY }}/${OWNER_LOWER}/charts" >> "$GITHUB_OUTPUT"
+          {
+            echo "owner_lower=${OWNER_LOWER}"
+            echo "chart_version=${CHART_VERSION}"
+            echo "oci_repo=oci://${{ env.REGISTRY }}/${OWNER_LOWER}/charts"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Log into GHCR for Helm OCI
         env:
