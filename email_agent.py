@@ -194,7 +194,7 @@ class EmailAgent:
             ):
                 raise ValueError("IMAP server, username, and password are required")
 
-            mail = imaplib.IMAP4_SSL(server, port)
+            mail = imaplib.IMAP4_SSL(server, port, timeout=30)
             mail.login(username, password)
             self.logger.info("Connected to IMAP server", extra={
                 'server': server,
@@ -1458,11 +1458,12 @@ class EmailAgent:
             # Actual run
             feed_urls = provider_config.get('feed_urls', [])
             limit = provider_config.get('limit', 5)
+            provider_max_age = provider_config.get('max_age_days', 7)
 
             all_entries = []
             for feed_url in feed_urls:
                 try:
-                    entries = self.fetch_rss_feed(feed_url, limit)
+                    entries = self.fetch_rss_feed(feed_url, limit, max_age_days=provider_max_age)
                     all_entries.extend(entries)
                 except Exception as e:
                     self.logger.error("Failed to fetch feed", extra={
@@ -1707,7 +1708,7 @@ class EmailAgent:
             all_entries: List[Dict[str, Any]] = []
             for feed_url in feed_urls:
                 try:
-                    entries = self.fetch_rss_feed(feed_url, limit)
+                    entries = self.fetch_rss_feed(feed_url, limit, max_age_days=max_age_days)
                     all_entries.extend(entries)
                 except Exception as e:
                     self.logger.error("Failed to fetch RSS feed for group", extra={

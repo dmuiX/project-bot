@@ -72,6 +72,9 @@ def add_no_cache_headers(response):
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
         response.headers["Access-Control-Expose-Headers"] = "Cache-Control, Pragma, Expires"
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     except Exception as e:
         logger.warning(f"Failed to set no-cache headers: {e}")
     return response
@@ -1417,7 +1420,19 @@ def get_llm_costs():
     import json as _json
     from datetime import date as _date
 
-    log_path = Path("llm_cost_log.jsonl")
+    output_dir = Path("projects")
+    config_file = Path("config.yaml")
+    if config_file.exists():
+        try:
+            cfg = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
+            configured_dir = cfg.get("output_dir")
+            if configured_dir:
+                output_dir = Path(configured_dir)
+        except Exception:
+            pass
+    log_path = output_dir / "llm_cost_log.jsonl"
+    if not log_path.exists():
+        log_path = Path("llm_cost_log.jsonl")
     if not log_path.exists():
         return jsonify({
             "cost_today_usd": 0.0,

@@ -46,11 +46,11 @@ _RE_EMAIL = re.compile(
     re.IGNORECASE,
 )
 
-# Telefonnummern: DE/AT/CH/EU-Formate
+# Telefonnummern: DE/AT/CH/EU-Formate (kein Match auf ISO-Daten wie 2026-01-15)
 _RE_PHONE = re.compile(
     r'(?:'
-    r'\+?\d{1,3}[\s\-.]?\(?\d{2,5}\)?[\s\-.]?\d{2,5}[\s\-.]?\d{2,5}'  # International
-    r'|0\d{2,5}[\s\/\-]?\d{3,8}'   # DE-Vorwahl
+    r'\+\d{1,3}[\s\-.]?\(?\d{2,5}\)?[\s\-.]?\d{2,5}[\s\-.]?\d{2,5}'  # International
+    r'|\b0\d{2,5}[\s\/\-]\d{3,8}\b'   # DE-Vorwahl mit Trennzeichen
     r')',
     re.IGNORECASE,
 )
@@ -69,9 +69,9 @@ _RE_SALUTATION_NAME = re.compile(
     re.UNICODE,
 )
 
-# E-Mail-Signaturen — typische Einleitungen
+# E-Mail-Signaturen — typische Einleitungen (RFC 3676 "-- " statt Markdown "---")
 _RE_SIGNATURE_START = re.compile(
-    r'^[\-_*]{2,}\s*$'            # --- Trennlinie
+    r'^-- $'
     r'|^Mit\s+freundlichen?\s+Grü'
     r'|^Mit\s+freundlichen?\s+Gru'
     r'|^Freundliche\s+Grü'
