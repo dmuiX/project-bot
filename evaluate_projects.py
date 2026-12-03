@@ -114,6 +114,42 @@ def parse_input_file(file_path: str) -> Optional[str]:
         print(f"Error reading file {file_path}: {e}")
         return None
 
+def _extract_project_title(project_content: str) -> str:
+    """Extract the project title from YAML frontmatter or the first Markdown heading."""
+    if not project_content:
+        return ""
+
+    # 1. Check YAML frontmatter (--- ... ---)
+    if project_content.startswith("---"):
+        parts = project_content.split("---", 2)
+        if len(parts) >= 3:
+            try:
+                frontmatter = yaml.safe_load(parts[1]) or {}
+                if isinstance(frontmatter, dict) and frontmatter.get("title"):
+                    return str(frontmatter["title"]).strip()
+            except Exception:
+                pass
+
+    # 2. Check first Markdown H1 heading (# Title)
+    for line in project_content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("# "):
+            return stripped[2:].strip()
+
+    # 3. Fallback: first non-empty line
+    for line in project_content.splitlines():
+        stripped = line.strip()
+        if stripped and stripped != "---":
+            return stripped
+    return ""
+
+
+def _tag_matches(tag: str, text_lower: str) -> bool:
+    """Match a tag on token boundaries, supporting punctuation like c#, c++, .net, s/4hana."""
+    pattern = r'(?<![a-z0-9_])' + re.escape(tag.lower()) + r'(?![a-z0-9_])'
+    return bool(re.search(pattern, text_lower))
+
+
 def pre_evaluate_project(project_content: str, config: Dict[str, Any], log: Callable[[str], None]) -> Tuple[int, str]:
     """
     Performs a pre-evaluation of the project based on keywords.
@@ -131,17 +167,27 @@ def pre_evaluate_project(project_content: str, config: Dict[str, Any], log: Call
         return 100, "No pre-evaluation rules configured. Skipping."
 
     content_lower = project_content.lower()
-    
-    # 1. Check for forbidden tags
+    title_lower = _extract_project_title(project_content).lower()
+
+    # 1a. Check for title-scoped forbidden tags (avoids rejecting DevOps/Platform roles
+    #     that merely mention application stack languages like PHP, Kotlin, or Spring Boot in the body)
+    title_forbidden_tags = pre_eval_config.get('title_forbidden_tags', [])
+    if isinstance(title_forbidden_tags, list) and title_lower:
+        for tag in title_forbidden_tags:
+            if _tag_matches(tag, title_lower):
+                rationale = f"Rejected: Title contains forbidden tag '{tag}'."
+                logger.info(rationale)
+                return -1, rationale
+
+    # 1b. Check for full-text forbidden tags
     forbidden_tags = pre_eval_config.get('forbidden_tags', [])
     if isinstance(forbidden_tags, list):
         for tag in forbidden_tags:
-            # Use word boundaries to avoid partial matches (e.g., 'java' in 'javascript')
-            if re.search(r'\b' + re.escape(tag.lower()) + r'\b', content_lower):
+            if _tag_matches(tag, content_lower):
                 rationale = f"Rejected: Contains forbidden tag '{tag}'."
-                logger.info(rationale) # Add specific logging for diagnosis
+                logger.info(rationale)  # Add specific logging for diagnosis
                 return -1, rationale
-    
+
     # 2. Check for required tags
     required_tags = pre_eval_config.get('required_tags', [])
     for tag in required_tags:
@@ -156,19 +202,26 @@ def pre_evaluate_project(project_content: str, config: Dict[str, Any], log: Call
 
     total_score = 0
     max_score = sum(weighted_tags.values())
-    
+
     found_tags = []
     for tag, weight in weighted_tags.items():
-        if tag.lower() in content_lower:
+        if _tag_matches(tag, content_lower):
             total_score += weight
             found_tags.append(tag)
 
     if max_score == 0:
         return 100, "Passed: No weighted tags configured."
 
-    fit_score = int((total_score / max_score) * 100)
+    # Optional target_score decouples percentage scores from the total number of configured weighted_tags
+    target_score = pre_eval_config.get('target_score')
+    if isinstance(target_score, (int, float)) and target_score > 0:
+        denominator = target_score
+    else:
+        denominator = max_score
+
+    fit_score = min(100, int((total_score / denominator) * 100))
     rationale = f"Score: {fit_score}%. Found tags: {found_tags}"
-    
+
     return fit_score, rationale
 
 
