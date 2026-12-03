@@ -11,7 +11,9 @@ settings:
 
 pre_evaluation:
   acceptance_threshold: 10  # Pre-evaluation threshold (0-100)
+  # target_score: 200       # Optional fixed denominator (prevents score dilution when many weighted_tags are configured)
   required_tags: []         # Tags that must be present
+  # title_forbidden_tags: []  # Tags that reject only when matched in the project title (safe for app-stack terms like php/kotlin/spring boot)
   weighted_tags:
     # Current Core Technologies (Highest Value)
     'aws': 30
