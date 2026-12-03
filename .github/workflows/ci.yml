@@ -30,12 +30,10 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@4dec87d34e7386690e5487358236528107f79bd0
+    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@9e2833dfb1c98799f1278817a83267c03e96c8b4 # v1.0.1
     with:
       upload-sarif: true
       zizmor-advanced-security: true
-      enable-image-sbom-scan: false
-
   pytest:
     runs-on: ubuntu-24.04
     container:
