@@ -119,25 +119,29 @@ def _extract_project_title(project_content: str) -> str:
     if not project_content:
         return ""
 
-    # 1. Check YAML frontmatter (--- ... ---)
-    if project_content.startswith("---"):
-        parts = project_content.split("---", 2)
-        if len(parts) >= 3:
-            try:
-                frontmatter = yaml.safe_load(parts[1]) or {}
-                if isinstance(frontmatter, dict) and frontmatter.get("title"):
-                    return str(frontmatter["title"]).strip()
-            except Exception:
-                pass
+    body = project_content
 
-    # 2. Check first Markdown H1 heading (# Title)
-    for line in project_content.splitlines():
+    # 1. Check line-delimited YAML frontmatter (--- ... ---)
+    fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", project_content, re.DOTALL)
+    if fm_match:
+        body = project_content[fm_match.end():]
+        try:
+            frontmatter = yaml.safe_load(fm_match.group(1)) or {}
+            if isinstance(frontmatter, dict):
+                raw_title = frontmatter.get("title")
+                if raw_title is not None and str(raw_title).strip():
+                    return str(raw_title).strip()
+        except yaml.YAMLError as exc:
+            logger.debug("Ignoring malformed YAML frontmatter while extracting title: %s", exc)
+
+    # 2. Check first Markdown H1 heading (# Title) in body
+    for line in body.splitlines():
         stripped = line.strip()
         if stripped.startswith("# "):
             return stripped[2:].strip()
 
-    # 3. Fallback: first non-empty line
-    for line in project_content.splitlines():
+    # 3. Fallback: first non-empty body line
+    for line in body.splitlines():
         stripped = line.strip()
         if stripped and stripped != "---":
             return stripped
@@ -145,8 +149,10 @@ def _extract_project_title(project_content: str) -> str:
 
 
 def _tag_matches(tag: str, text_lower: str) -> bool:
-    """Match a tag on token boundaries, supporting punctuation like c#, c++, .net, s/4hana."""
-    pattern = r'(?<![a-z0-9_])' + re.escape(tag.lower()) + r'(?![a-z0-9_])'
+    """Match a tag on Unicode token boundaries, supporting punctuation like c#, c++, .net, s/4hana."""
+    if not isinstance(tag, str) or not tag.strip():
+        return False
+    pattern = r'(?<!\w)' + re.escape(tag.lower()) + r'(?!\w)'
     return bool(re.search(pattern, text_lower))
 
 
@@ -214,7 +220,7 @@ def pre_evaluate_project(project_content: str, config: Dict[str, Any], log: Call
 
     # Optional target_score decouples percentage scores from the total number of configured weighted_tags
     target_score = pre_eval_config.get('target_score')
-    if isinstance(target_score, (int, float)) and target_score > 0:
+    if isinstance(target_score, (int, float)) and not isinstance(target_score, bool) and target_score > 0:
         denominator = target_score
     else:
         denominator = max_score

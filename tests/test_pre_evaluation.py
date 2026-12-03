@@ -153,3 +153,49 @@ Ausreichend Erfahrung mit InfluxDB und Kubernetes-Plattform.
     assert "kubernetes" in rationale
     assert "sre" not in rationale
     assert "flux" not in rationale
+
+
+def test_title_extraction_handles_inline_dashes_and_missing_frontmatter_title():
+    config = {
+        "pre_evaluation": {
+            "target_score": 100,
+            "title_forbidden_tags": ["kotlin", "php"],
+            "weighted_tags": {"ansible": 25, "devops": 25},
+        }
+    }
+    # Inline "---" in frontmatter title must not break YAML parsing
+    with_dashes = """---
+title: "DevOps Engineer (m/w/d) Ansible --- Remote"
+---
+# DevOps Engineer (m/w/d) Ansible --- Remote
+Automatisierung von PHP und Kotlin Deployments mit Ansible.
+"""
+    score, _ = pre_evaluate_project(with_dashes, config, _noop_log)
+    assert score == 50
+
+    # Frontmatter without title must fall back to body H1, not YAML metadata
+    no_fm_title = """---
+provider_id: freelancermap
+# comment line
+---
+# Senior Kotlin Developer
+DevOps and Ansible mentioned.
+"""
+    score_k, _ = pre_evaluate_project(no_fm_title, config, _noop_log)
+    assert score_k == -1
+
+
+def test_unicode_umlaut_boundaries_and_bool_target_score():
+    config = {
+        "pre_evaluation": {
+            "target_score": True,  # bool must be ignored -> falls back to max_score (100)
+            "title_forbidden_tags": ["", None],  # empty/non-string must not reject
+            "weighted_tags": {"rest": 50, "kubernetes": 50},
+        }
+    }
+    content = "# Platform Engineer\nRestübernahme der Kubernetes-Plattform."
+    score, rationale = pre_evaluate_project(content, config, _noop_log)
+    # 'rest' must NOT match inside 'Restübernahme'; target_score=True falls back to max_score=100
+    assert score == 50
+    assert "kubernetes" in rationale
+    assert "rest" not in rationale
