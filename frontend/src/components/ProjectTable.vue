@@ -82,9 +82,10 @@
             <td>{{ project.posted_date || 'N/A' }}</td>
             <td>
               <div class="project-title">
-                <a :href="project.url" target="_blank" class="project-link">
+                <a v-if="safeExternalUrl(project.url)" :href="safeExternalUrl(project.url)" target="_blank" rel="noopener noreferrer" class="project-link">
                   {{ project.title }}
                 </a>
+                <span v-else class="project-link">{{ project.title }}</span>
               </div>
             </td>
             <td>{{ project.company || 'N/A' }}</td>
@@ -133,9 +134,10 @@
         <div class="card-header">
           <div class="card-title-section">
             <h3 class="card-title">
-              <a :href="project.url" target="_blank" class="project-link">
+              <a v-if="safeExternalUrl(project.url)" :href="safeExternalUrl(project.url)" target="_blank" rel="noopener noreferrer" class="project-link">
                 {{ project.title }}
               </a>
+              <span v-else class="project-link">{{ project.title }}</span>
             </h3>
             <div class="card-company">{{ project.company || 'N/A' }}</div>
           </div>
@@ -236,6 +238,7 @@
 </template>
 
 <script setup>
+import { safeExternalUrl } from '../utils/safeUrl'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useProjectsStore } from '../stores/projects'
 import ProjectActions from './ProjectActions.vue'

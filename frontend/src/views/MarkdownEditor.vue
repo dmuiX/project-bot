@@ -179,6 +179,7 @@
 </template>
 
 <script setup>
+import { safeExternalUrl } from '../utils/safeUrl'
 import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MdEditor, MdPreview } from 'md-editor-v3'
@@ -603,8 +604,9 @@ const sendApplication = async () => {
   }
 
   // Open source URL
-  if (sourceUrl) {
-    window.open(sourceUrl, '_blank')
+  const safeUrl = safeExternalUrl(sourceUrl)
+  if (safeUrl) {
+    window.open(safeUrl, '_blank', 'noopener,noreferrer')
   }
 
   // Update state to sent

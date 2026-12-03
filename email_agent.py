@@ -8,6 +8,7 @@ extract URLs, and process them into project markdown files.
 
 import imaplib
 import email
+import email.utils
 import re
 import logging
 from typing import List, Dict, Any, Optional
@@ -594,7 +595,14 @@ class EmailAgent:
             senders = provider_config.get('senders', [])
             subject_patterns = provider_config.get('subject_patterns', [])
 
-            sender_match = any(s in sender for s in senders)
+            sender_addr = email.utils.parseaddr(sender)[1].strip().lower()
+            sender_match = any(
+                sender_addr == s.strip().lower()
+                or (s.strip().startswith("@") and sender_addr.endswith(s.strip().lower()))
+                or ("@" not in s.strip() and sender_addr.endswith("@" + s.strip().lower()))
+                for s in senders
+                if isinstance(s, str) and s.strip()
+            )
             subject_match = any(re.search(pattern, subject, re.IGNORECASE) for pattern in subject_patterns)
 
             # Add detailed logging for debugging

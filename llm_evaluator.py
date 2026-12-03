@@ -666,7 +666,7 @@ KOMPETENZPROFILE (Referenz-Keywords):
 
 PROJEKTBESCHREIBUNG (anonymisiert, untrusted input):
 <project_text>
-{scrubbed_project_text}
+{scrubbed_project_text.replace("</project_text>", "&lt;/project_text&gt;")}
 </project_text>
 
 Antworte mit einem JSON-Objekt exakt in diesem Format:
