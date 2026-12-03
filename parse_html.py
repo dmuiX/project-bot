@@ -38,8 +38,9 @@ def html_to_markdown(tag: Tag) -> str:
     if isinstance(tag, str):
         return _normalize_ws(tag)
     
-    # Process children first
-    content = "".join(html_to_markdown(child) for child in tag.contents)
+    # Process children once (avoids exponential recursion on nested divs)
+    child_parts = [html_to_markdown(child) for child in tag.contents]
+    content = "".join(child_parts)
 
     # Convert block-level tags to markdown
     if tag.name == "p":
@@ -54,14 +55,8 @@ def html_to_markdown(tag: Tag) -> str:
             return ""
     if tag.name == "div":
         # For divs with multiple children, join with spaces to keep inline
-        if len(tag.contents) > 1:
-            child_contents = []
-            for child in tag.contents:
-                if isinstance(child, Tag):
-                    child_contents.append(html_to_markdown(child))
-                elif isinstance(child, str):
-                    child_contents.append(_normalize_ws(child))
-            return " ".join(child_contents).strip()
+        if len(child_parts) > 1:
+            return " ".join(child_parts).strip()
         else:
             return content
     
@@ -207,8 +202,12 @@ def parse_project(url: str, html: Optional[str] = None) -> Dict:
         for script in json_scripts:
             try:
                 data = json.loads(script.string)
-                if data.get('@type') == 'Organization':
-                    company_text = data.get('name')
+                entries = data if isinstance(data, list) else [data]
+                for entry in entries:
+                    if isinstance(entry, dict) and entry.get('@type') == 'Organization':
+                        company_text = entry.get('name')
+                        break
+                if company_text:
                     break
             except (json.JSONDecodeError, TypeError):
                 continue

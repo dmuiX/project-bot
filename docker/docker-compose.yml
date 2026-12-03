@@ -5,7 +5,7 @@ services:
     build: ..
     container_name: project-bot
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     environment:
       # Timezone configuration
       - TZ=Europe/Berlin

@@ -8,6 +8,7 @@ extract URLs, and process them into project markdown files.
 
 import imaplib
 import email
+import email.utils
 import re
 import logging
 from typing import List, Dict, Any, Optional
@@ -193,7 +194,7 @@ class EmailAgent:
             ):
                 raise ValueError("IMAP server, username, and password are required")
 
-            mail = imaplib.IMAP4_SSL(server, port)
+            mail = imaplib.IMAP4_SSL(server, port, timeout=30)
             mail.login(username, password)
             self.logger.info("Connected to IMAP server", extra={
                 'server': server,
@@ -594,7 +595,14 @@ class EmailAgent:
             senders = provider_config.get('senders', [])
             subject_patterns = provider_config.get('subject_patterns', [])
 
-            sender_match = any(s in sender for s in senders)
+            sender_addr = email.utils.parseaddr(sender)[1].strip().lower()
+            sender_match = any(
+                sender_addr == s.strip().lower()
+                or (s.strip().startswith("@") and sender_addr.endswith(s.strip().lower()))
+                or ("@" not in s.strip() and sender_addr.endswith("@" + s.strip().lower()))
+                for s in senders
+                if isinstance(s, str) and s.strip()
+            )
             subject_match = any(re.search(pattern, subject, re.IGNORECASE) for pattern in subject_patterns)
 
             # Add detailed logging for debugging
@@ -1450,11 +1458,12 @@ class EmailAgent:
             # Actual run
             feed_urls = provider_config.get('feed_urls', [])
             limit = provider_config.get('limit', 5)
+            provider_max_age = provider_config.get('max_age_days', 7)
 
             all_entries = []
             for feed_url in feed_urls:
                 try:
-                    entries = self.fetch_rss_feed(feed_url, limit)
+                    entries = self.fetch_rss_feed(feed_url, limit, max_age_days=provider_max_age)
                     all_entries.extend(entries)
                 except Exception as e:
                     self.logger.error("Failed to fetch feed", extra={
@@ -1699,7 +1708,7 @@ class EmailAgent:
             all_entries: List[Dict[str, Any]] = []
             for feed_url in feed_urls:
                 try:
-                    entries = self.fetch_rss_feed(feed_url, limit)
+                    entries = self.fetch_rss_feed(feed_url, limit, max_age_days=max_age_days)
                     all_entries.extend(entries)
                 except Exception as e:
                     self.logger.error("Failed to fetch RSS feed for group", extra={

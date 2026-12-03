@@ -14,6 +14,7 @@ from pathlib import Path
 import json
 import logging
 import re
+import yaml
 from datetime import datetime
 from typing import Dict, List, Optional, Any, Tuple
 from pydantic import BaseModel, ValidationError
@@ -71,6 +72,9 @@ def add_no_cache_headers(response):
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
         response.headers["Access-Control-Expose-Headers"] = "Cache-Control, Pragma, Expires"
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     except Exception as e:
         logger.warning(f"Failed to set no-cache headers: {e}")
     return response
@@ -235,12 +239,23 @@ class LogFileInfo(BaseModel):
 class LogFilesResponse(BaseModel):
     files: List[LogFileInfo]
 
+class RequestValidationError(ValueError):
+    """Raised when incoming API JSON/parameters fail request validation."""
+
+
 # Error handling decorator
 def handle_api_errors(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         try:
             return f(*args, **kwargs)
+        except RequestValidationError as e:
+            return jsonify(APIErrorResponse(
+                error="ValidationError",
+                message=str(e),
+                code=400,
+                timestamp=datetime.now().isoformat()
+            ).model_dump()), 400
         except ValidationError as e:
             return jsonify(APIErrorResponse(
                 error="ValidationError",
@@ -877,7 +892,7 @@ def update_project_state(project_id: str):
     """Update project state"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
     
     logger.info(f"Transition request for {project_id}: {data}")
     update_request = ProjectStateUpdateRequest(**data)
@@ -1181,7 +1196,7 @@ def update_project_markdown(project_id: str):
     """Update markdown content of project file"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     update_request = MarkdownUpdateRequest(**data)
 
@@ -1240,7 +1255,7 @@ def create_manual_project():
     """Create a new manual project with template"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     create_request = CreateManualProjectRequest(**data)
 
@@ -1405,7 +1420,19 @@ def get_llm_costs():
     import json as _json
     from datetime import date as _date
 
-    log_path = Path("llm_cost_log.jsonl")
+    output_dir = Path("projects")
+    config_file = Path("config.yaml")
+    if config_file.exists():
+        try:
+            cfg = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
+            configured_dir = cfg.get("output_dir")
+            if configured_dir:
+                output_dir = Path(configured_dir)
+        except Exception:
+            pass
+    log_path = output_dir / "llm_cost_log.jsonl"
+    if not log_path.exists():
+        log_path = Path("llm_cost_log.jsonl")
     if not log_path.exists():
         return jsonify({
             "cost_today_usd": 0.0,
@@ -1534,7 +1561,7 @@ def create_quick_filter():
     """Create a new quick filter"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     create_request = QuickFilterCreateRequest(**data)
 
@@ -1562,7 +1589,7 @@ def update_quick_filter(filter_id: str):
     """Update an existing quick filter"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     update_request = QuickFilterUpdateRequest(**data)
 
@@ -1653,7 +1680,7 @@ def create_schedule():
     """Create a new schedule"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     create_request = ScheduleCreateRequest(**data)
 
@@ -1688,7 +1715,7 @@ def update_schedule(schedule_id: str):
     """Update an existing schedule"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     update_request = ScheduleUpdateRequest(**data)
 
@@ -1912,7 +1939,7 @@ def validate_workflow_config():
     """Validate workflow configuration"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     validation_result = scheduler_manager.validate_workflow_config(data)
     
@@ -1944,7 +1971,7 @@ def validate_cli_command():
     """Validate a single CLI command"""
     data = request.get_json()
     if not data or 'command' not in data:
-        raise ValidationError("Command is required")
+        raise RequestValidationError("Command is required")
 
     command = data['command']
     context = data.get('context', {})
@@ -2005,7 +2032,7 @@ def create_cli_schedule():
     """Create a new CLI sequence schedule"""
     data = request.get_json()
     if not data:
-        raise ValidationError("No JSON data provided")
+        raise RequestValidationError("No JSON data provided")
 
     # Validate required fields
     required_fields = ['name', 'description', 'cli_commands']

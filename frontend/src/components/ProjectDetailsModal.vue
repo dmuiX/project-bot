@@ -52,9 +52,9 @@
           </div>
 
           <!-- Project URL -->
-          <div v-if="project.url" class="url-section">
+          <div v-if="safeExternalUrl(project.url)" class="url-section">
             <label>Project URL:</label>
-            <a :href="project.url" target="_blank" class="project-url">
+            <a :href="safeExternalUrl(project.url)" target="_blank" rel="noopener noreferrer" class="project-url">
               {{ project.url }}
             </a>
           </div>
@@ -188,6 +188,7 @@
 </template>
 
 <script setup>
+import { safeExternalUrl } from '../utils/safeUrl'
 import { ref, computed, watch } from 'vue'
 import { useProjectsStore } from '../stores/projects'
 import axios from 'axios'

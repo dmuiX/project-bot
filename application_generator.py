@@ -551,10 +551,6 @@ Gehaltsvorstellung: 120,- € pro Stunde
             projects_dir = os.path.dirname(project_file)
             state_manager = ProjectStateManager(projects_dir)
 
-            # Update state to applied
-            state_manager.update_state(project_file, 'applied', 'Starting application generation')
-            result['state_updated'] = True
-
             # Load project content
             with open(project_file, 'r', encoding='utf-8') as f:
                 project_content = f.read()
@@ -562,10 +558,14 @@ Gehaltsvorstellung: 120,- € pro Stunde
             # Extract project metadata
             metadata = self.extract_project_metadata(project_content)
 
+            # Scrub third-party PII from project text before external LLM call
+            from pii_scrubber import PIIScrubber
+            scrubbed_project_content = PIIScrubber().scrub(project_content)
+
             # Generate application
             print(f"Generating application for: {os.path.basename(project_file)}")
             application_text, tokens_used, cost = self.generate_application(
-                cv_content, project_content
+                cv_content, scrubbed_project_content
             )
 
             # Append to markdown file
@@ -573,8 +573,9 @@ Gehaltsvorstellung: 120,- € pro Stunde
                 project_file, application_text, tokens_used, cost, metadata
             )
 
-            # Update state to sent
-            state_manager.update_state(project_file, 'applied', f'Application generated successfully')
+            # Update state to applied only after generation and persistence succeeded
+            state_manager.update_state(project_file, 'applied', 'Application generated successfully')
+            result['state_updated'] = True
 
             # Update result
             result.update({

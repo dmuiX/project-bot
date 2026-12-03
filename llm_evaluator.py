@@ -524,30 +524,34 @@ class BudgetTracker:
                 try:
                     fh.seek(0)
                     lines = fh.readlines()
-                    fh.seek(0)
-                    fh.truncate()
+                    new_lines: list[str] = []
                     replaced = False
                     for line in lines:
                         stripped = line.strip()
                         if not stripped:
-                            fh.write(line)
+                            new_lines.append(line)
                             continue
                         try:
                             e = json.loads(stripped)
                             if (e.get("type") == self._RESERVATION_TYPE
                                     and e.get("reservation_id") == reservation_id):
-                                fh.write(
+                                new_lines.append(
                                     json.dumps(actual_entry, ensure_ascii=False) + "\n"
                                 )
                                 replaced = True
                                 continue
                         except (json.JSONDecodeError, ValueError):
                             pass
-                        fh.write(line)
+                        new_lines.append(line)
                     if not replaced:
                         # Reservierung nicht gefunden — anhängen
-                        fh.write(json.dumps(actual_entry, ensure_ascii=False) + "\n")
-                    fh.flush()
+                        new_lines.append(json.dumps(actual_entry, ensure_ascii=False) + "\n")
+                    tmp_path = self._log_path.with_suffix(".jsonl.tmp")
+                    with open(tmp_path, "w", encoding="utf-8") as tmp_fh:
+                        tmp_fh.writelines(new_lines)
+                        tmp_fh.flush()
+                        os.fsync(tmp_fh.fileno())
+                    os.replace(tmp_path, self._log_path)
                 finally:
                     fcntl.flock(fh, fcntl.LOCK_UN)
                     fh.close()
@@ -666,7 +670,7 @@ KOMPETENZPROFILE (Referenz-Keywords):
 
 PROJEKTBESCHREIBUNG (anonymisiert, untrusted input):
 <project_text>
-{scrubbed_project_text}
+{scrubbed_project_text.replace("</project_text>", "&lt;/project_text&gt;")}
 </project_text>
 
 Antworte mit einem JSON-Objekt exakt in diesem Format:
@@ -1151,7 +1155,7 @@ class LLMEvaluator:
             seen_ids.add(pid)
 
             raw_score = item.get("score")
-            if not isinstance(raw_score, (int, float)):
+            if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
                 return [], f"score für {pid} ist kein Zahlenwert: {raw_score!r}"
             score = int(raw_score)
             if not (0 <= score <= 100):
