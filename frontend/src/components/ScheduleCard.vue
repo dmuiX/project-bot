@@ -21,7 +21,9 @@
 
         <div class="detail-row">
           <span class="detail-label">Schedule:</span>
-          <span class="detail-value">{{ formatCron(schedule.cron_schedule) }}</span>
+          <span class="detail-value">
+            {{ formatCron(schedule.cron_schedule) }}<template v-if="schedule.managed"> · Deployment-managed</template>
+          </span>
         </div>
 
         <div class="detail-row">
@@ -62,16 +64,18 @@
       <button @click="$emit('run-now', schedule.id)" class="btn-run" title="Run Now">
         ▶️ Run
       </button>
-      <button @click="$emit('edit', schedule)" class="btn-edit" title="Edit Schedule">
-        ✏️ Edit
-      </button>
-      <button @click="$emit('toggle', schedule.id)" class="btn-toggle" :class="schedule.enabled ? 'btn-disable' : 'btn-enable'" title="Toggle Schedule">
-        {{ schedule.enabled ? '⏸️ Disable' : '▶️ Enable' }}
-      </button>
+      <template v-if="!schedule.managed">
+        <button @click="$emit('edit', schedule)" class="btn-edit" title="Edit Schedule">
+          ✏️ Edit
+        </button>
+        <button @click="$emit('toggle', schedule.id)" class="btn-toggle" :class="schedule.enabled ? 'btn-disable' : 'btn-enable'" title="Toggle Schedule">
+          {{ schedule.enabled ? '⏸️ Disable' : '▶️ Enable' }}
+        </button>
+      </template>
       <button @click="$emit('view-runs', schedule.id)" class="btn-history" title="View Execution History">
         📋 History
       </button>
-      <button @click="$emit('delete', schedule.id)" class="btn-delete" title="Delete Schedule">
+      <button v-if="!schedule.managed" @click="$emit('delete', schedule.id)" class="btn-delete" title="Delete Schedule">
         🗑️ Delete
       </button>
     </div>

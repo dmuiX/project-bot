@@ -27,7 +27,7 @@ from dataclasses import asdict
 from state_manager import ProjectStateManager
 
 # Import scheduler manager
-from scheduler_manager import get_scheduler_manager
+from scheduler_manager import ManagedScheduleError, get_scheduler_manager
 
 # Import centralized logging
 from logging_config import setup_logging
@@ -249,6 +249,13 @@ def handle_api_errors(f):
     def decorated_function(*args, **kwargs):
         try:
             return f(*args, **kwargs)
+        except ManagedScheduleError as e:
+            return jsonify(APIErrorResponse(
+                error="Conflict",
+                message=str(e),
+                code=409,
+                timestamp=datetime.now().isoformat()
+            ).model_dump()), 409
         except RequestValidationError as e:
             return jsonify(APIErrorResponse(
                 error="ValidationError",
@@ -1668,6 +1675,7 @@ def get_schedules():
 
         schedule_dict = {
             **asdict(schedule),
+            'managed': scheduler_manager.is_managed_schedule(schedule.id),
             'next_run': next_run
         }
         response_schedules.append(schedule_dict)
@@ -2083,6 +2091,8 @@ def create_cli_schedule():
 
         return jsonify(response_dict), 201
 
+    except ManagedScheduleError:
+        raise
     except Exception as e:
         logger.error(f"Error creating CLI schedule: {e}")
         return jsonify(APIErrorResponse(

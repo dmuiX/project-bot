@@ -248,6 +248,26 @@ Project Bot ships a published OCI Helm chart (`oci://ghcr.io/dmuix/charts/projec
    - On every push to `main`, `Python Tests` (`pytest`) runs first.
    - Only after `Python Tests` succeeds does `.github/workflows/docker-publish.yml` build, scan (Trivy), sign (Cosign) `ghcr.io/dmuix/project-bot@sha256:...`, auto-increment the patch version in `charts/project-bot/Chart.yaml`, pin the new digest in `charts/project-bot/values.yaml`, and push the matching OCI Helm chart to GHCR (with `cancel-in-progress: true`).
 
+#### Manage the RSS scan schedule with Helm
+
+Use a Project Bot image that supports managed RSS schedules and set these Helm values:
+
+```yaml
+llm:
+  enabled: false
+env:
+  PROJECT_BOT_RSS_SCHEDULE_ID: "freelancermap-rss-local"
+  PROJECT_BOT_RSS_SCHEDULE_ENABLED: "true"
+  PROJECT_BOT_RSS_SCHEDULE_CRON: "*/15 * * * *"
+  PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE: "Europe/Berlin"
+```
+
+This mode is for local-only deployments. To adopt a schedule consisting of `python main.py --rss-ingest --no-applications --no-purge` and optionally `python notify_accepted.py`, use its `id` from `GET /api/v1/schedules`, not the sample ID or the Helm seed ID. Remove its entry from `customConfig.schedulesJson` in the same rollout (or remove that value if it only seeded this scan). Reusing the ID preserves your workflow steps and saved history. A conflicting ID or multiple matching schedules are rejected; resolve duplicates in the dashboard before enabling Helm management. Review any other custom workflows that ingest RSS before rollout; the application does not try to deduplicate arbitrary CLI workflows. A new managed schedule runs local RSS ingestion, evaluation, and the accepted-project email digest.
+
+Roll out between scans when no run is active. The scheduler does not replay ticks missed while the Pod is down. After rollout, verify that the dashboard lists one RSS schedule with the expected next run and existing history.
+
+The schedule is read-only in the dashboard, but manual runs and history remain available. Change cron, time zone, or automatic execution via Helm; the updated Pod configuration takes effect at startup without rebuilding the image. To pause automatic runs, set `PROJECT_BOT_RSS_SCHEDULE_ENABLED` to `"false"`. To return to dashboard control, remove the managed variables and check the schedule in the dashboard: the app resumes from the last saved settings, not the original Helm seed. Edit the same schedule in the dashboard to restore its previous cron and time zone without losing history. A new managed schedule that was never saved will disappear when management is removed.
+
 ### Environment Configuration
 
 The application supports two distinct environments to prevent configuration conflicts:

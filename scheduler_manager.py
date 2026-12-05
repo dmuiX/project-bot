@@ -15,7 +15,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass, replace
 from threading import Lock
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -93,6 +93,8 @@ logger = logging.getLogger(__name__)
 SCHEDULES_FILE = Path("data/schedules.json")
 DEFAULT_TIMEZONE = ZoneInfo('Europe/Berlin')
 JOB_TIMEOUT_SECONDS = 1800  # 30 minutes timeout
+LOCAL_RSS_COMMAND = "python main.py --rss-ingest --no-applications --no-purge"
+LLM_DISABLED_VALUES = {"0", "false", "no", "off"}
 
 @dataclass
 class CommandStep:
@@ -185,6 +187,10 @@ class Schedule:
         if not self.updated_at:
             self.updated_at = datetime.now().isoformat()
 
+class ManagedScheduleError(ValueError):
+    """Raised when trying to edit a deployment-managed schedule."""
+
+
 class SchedulerManager:
     """Manages scheduled jobs using APScheduler"""
 
@@ -202,11 +208,89 @@ class SchedulerManager:
         if hasattr(self, '_initialized'):
             return
 
-        self._initialized = True
         self.schedules: Dict[str, Schedule] = {}
         self.scheduler = None
+        self._managed_rss_id = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_ID")
         self._setup_scheduler()
         self._load_schedules()
+        if self._managed_rss_id:
+            self._apply_managed_rss_schedule(self._managed_rss_id)
+        for schedule in self.schedules.values():
+            if schedule.enabled:
+                self._add_schedule_to_scheduler(schedule)
+        self._initialized = True
+
+    def _apply_managed_rss_schedule(self, schedule_id: str) -> None:
+        previous = self.schedules.get(schedule_id)
+        matching = {s.id for s in self.schedules.values() if self._is_local_rss_workflow(s.cli_commands)}
+        if matching - {schedule_id} or (previous is not None and schedule_id not in matching):
+            raise ValueError("PROJECT_BOT_RSS_SCHEDULE_ID must select the only existing built-in local RSS workflow")
+        if previous is not None and any(
+            str(value).strip().lower() not in LLM_DISABLED_VALUES
+            for step in previous.cli_commands
+            for key, value in (step.environment or {}).items()
+            if key.upper() == "LLM_ENABLED"
+        ):
+            raise ValueError("The local RSS workflow must not enable LLM evaluation in a command step")
+
+        if os.environ.get("LLM_ENABLED", "true").strip().lower() not in LLM_DISABLED_VALUES:
+            raise ValueError("Managed RSS schedules require LLM_ENABLED=false (Helm: llm.enabled: false)")
+        enabled = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_ENABLED", "false").lower()
+        if enabled not in {"true", "false"}:
+            raise ValueError("PROJECT_BOT_RSS_SCHEDULE_ENABLED must be true or false")
+        cron = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_CRON", "*/15 * * * *")
+        timezone = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE", "Europe/Berlin")
+        try:
+            build_cron_trigger(cron, ZoneInfo(timezone))
+        except (ValueError, KeyError) as exc:
+            raise ValueError("Invalid managed RSS schedule cron or time zone") from exc
+
+        if previous is None:
+            previous = Schedule(
+                id=schedule_id,
+                name="Freelancermap RSS (Local)",
+                description="",
+                enabled=False,
+                workflow_type="cli_sequence",
+                cli_commands=[
+                    CommandStep(LOCAL_RSS_COMMAND, "RSS Scrape & Local Evaluation", timeout=600),
+                    CommandStep("python notify_accepted.py", "Email Notification (New Accepted)",
+                                timeout=120, continue_on_error=True),
+                ],
+            )
+        self.schedules[schedule_id] = replace(
+            previous,
+            description="Runs the RSS workflow at the deployment-managed cadence.",
+            enabled=enabled == "true",
+            cron_schedule=cron,
+            timezone=timezone,
+        )
+
+    @staticmethod
+    def _is_local_rss_workflow(steps: List[CommandStep]) -> bool:
+        if len(steps) not in {1, 2} or not all(isinstance(step.command, str) for step in steps):
+            return False
+        try:
+            commands = [shlex.split(step.command) for step in steps]
+        except ValueError:
+            return False
+        if not all(args and args[0] in {"python", "python3"} for args in commands):
+            return False
+        rss = commands[0]
+        return (rss[1:2] == ["main.py"]
+                and sorted(rss[2:]) == sorted(LOCAL_RSS_COMMAND.split()[2:])
+                and (len(commands) == 1 or commands[1][1:] == ["notify_accepted.py"]))
+
+    def _require_no_managed_rss_duplicate(self, steps: List[CommandStep]) -> None:
+        if self._managed_rss_id and self._is_local_rss_workflow(steps):
+            raise ManagedScheduleError("The built-in RSS workflow already has a deployment-managed schedule.")
+
+    def is_managed_schedule(self, schedule_id: str) -> bool:
+        return schedule_id == self._managed_rss_id
+
+    def _require_editable_schedule(self, schedule_id: str) -> None:
+        if self.is_managed_schedule(schedule_id):
+            raise ManagedScheduleError("This schedule is deployment-managed. Change it in Helm values.")
 
     def _setup_scheduler(self):
         """Initialize APScheduler with proper configuration"""
@@ -268,10 +352,6 @@ class SchedulerManager:
                         schedule = Schedule(**schedule_data)
                         self.schedules[schedule.id] = schedule
 
-                        # Add to scheduler if enabled
-                        if schedule.enabled:
-                            self._add_schedule_to_scheduler(schedule)
-
                     except Exception as e:
                         logger.error(f"Error loading schedule {schedule_data.get('id', 'unknown')}: {e}")
 
@@ -327,6 +407,7 @@ class SchedulerManager:
         if cli_commands:
             for cmd_data in cli_commands:
                 command_steps.append(CommandStep(**cmd_data))
+        self._require_no_managed_rss_duplicate(command_steps)
 
         schedule = Schedule(
             id=schedule_id,
@@ -351,6 +432,7 @@ class SchedulerManager:
 
     def update_schedule(self, schedule_id: str, **updates) -> Optional[Schedule]:
         """Update an existing schedule"""
+        self._require_editable_schedule(schedule_id)
         if schedule_id not in self.schedules:
             return None
 
@@ -365,6 +447,7 @@ class SchedulerManager:
                     command_steps.append(CommandStep(**cmd_data))
                 elif isinstance(cmd_data, CommandStep):
                     command_steps.append(cmd_data)
+            self._require_no_managed_rss_duplicate(command_steps)
             updates['cli_commands'] = command_steps
 
         # Update fields
@@ -385,6 +468,7 @@ class SchedulerManager:
 
     def delete_schedule(self, schedule_id: str) -> bool:
         """Delete a schedule"""
+        self._require_editable_schedule(schedule_id)
         if schedule_id not in self.schedules:
             return False
 
@@ -402,6 +486,7 @@ class SchedulerManager:
 
     def toggle_schedule(self, schedule_id: str) -> Optional[Schedule]:
         """Enable/disable a schedule"""
+        self._require_editable_schedule(schedule_id)
         if schedule_id not in self.schedules:
             return None
 
