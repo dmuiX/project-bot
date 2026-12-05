@@ -250,19 +250,19 @@ Project Bot ships a published OCI Helm chart (`oci://ghcr.io/dmuix/charts/projec
 
 #### Manage the RSS scan schedule with Helm
 
-To control an RSS scan schedule declaratively via Helm (instead of one-time seeding with `customConfig.schedulesJson`), set:
+To control an RSS scan schedule declaratively via Helm (instead of one-time seeding with `customConfig.schedulesJson`), set `rssSchedule` in your Helm values:
 
 ```yaml
-env:
-  PROJECT_BOT_RSS_SCHEDULE_ID: "freelancermap-rss-local"
-  PROJECT_BOT_RSS_SCHEDULE_ENABLED: "true"
-  PROJECT_BOT_RSS_SCHEDULE_CRON: "*/15 * * * *"
-  PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE: "Europe/Berlin"
+rssSchedule:
+  id: "freelancermap-rss-local"
+  enabled: true
+  cron: "*/15 * * * *"
+  timeZone: "Europe/Berlin"
 ```
 
-- **Adopting an existing schedule:** Set `PROJECT_BOT_RSS_SCHEDULE_ID` to its `id` from `GET /api/v1/schedules` and remove the old seed from `customConfig.schedulesJson`. Existing workflow steps and execution history are preserved; `enabled`, `cron`, and `time_zone` are applied on every Pod startup.
+- **Adopting an existing schedule:** Set `rssSchedule.id` to its `id` from `GET /api/v1/schedules` and remove the old seed from `customConfig.schedulesJson`. Existing workflow steps and execution history are preserved; `enabled`, `cron`, and `timeZone` are applied on every Pod startup.
 - **Dashboard behavior:** Managed schedules are read-only in the UI/API (edit, toggle, and delete return `409 Conflict`), while manual runs and execution history remain available.
-- **Reverting to dashboard control:** Remove the `PROJECT_BOT_RSS_SCHEDULE_*` env vars; the schedule resumes from its last saved state in `data/schedules.json`.
+- **Reverting to dashboard control:** Leave `rssSchedule.id` empty; the schedule resumes from its last saved state in `data/schedules.json`.
 
 ### Environment Configuration
 

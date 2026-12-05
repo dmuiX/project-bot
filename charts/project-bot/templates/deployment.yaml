@@ -88,6 +88,21 @@ spec:
           env:
             - name: LLM_ENABLED
               value: {{ .Values.llm.enabled | quote }}
+            {{- $rssSchedule := .Values.rssSchedule | default dict }}
+            {{- if $rssSchedule.id }}
+            - name: PROJECT_BOT_RSS_SCHEDULE_ID
+              value: {{ $rssSchedule.id | quote }}
+            - name: PROJECT_BOT_RSS_SCHEDULE_ENABLED
+              value: {{ $rssSchedule.enabled | default false | quote }}
+            {{- with $rssSchedule.cron }}
+            - name: PROJECT_BOT_RSS_SCHEDULE_CRON
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $rssSchedule.timeZone }}
+            - name: PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.env }}
             {{- range $key, $val := . }}
             - name: {{ $key }}
