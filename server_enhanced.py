@@ -2091,8 +2091,6 @@ def create_cli_schedule():
 
         return jsonify(response_dict), 201
 
-    except ManagedScheduleError:
-        raise
     except Exception as e:
         logger.error(f"Error creating CLI schedule: {e}")
         return jsonify(APIErrorResponse(
