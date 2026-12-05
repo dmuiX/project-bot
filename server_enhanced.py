@@ -4,7 +4,7 @@ Enhanced Flask Backend for Vue3 Frontend
 Backend-for-Frontend Pattern with REST API
 """
 
-from flask import Flask, jsonify, request, send_from_directory, Response, send_file, abort
+from flask import Flask, g, jsonify, request, send_from_directory, Response, send_file, abort
 from flask_cors import CORS
 import subprocess
 import os
@@ -28,6 +28,16 @@ from state_manager import ProjectStateManager
 
 # Import scheduler manager
 from scheduler_manager import ManagedScheduleError, get_scheduler_manager
+
+# Import backup capture coordinator
+from backup_capture import (
+    BackupBusyError,
+    BackupTimeoutError,
+    DEFAULT_DRAIN_TIMEOUT_SECONDS,
+    MAX_DRAIN_TIMEOUT_SECONDS,
+    capture_snapshot,
+    get_backup_gate,
+)
 
 # Import centralized logging
 from logging_config import setup_logging
@@ -62,7 +72,21 @@ def enforce_api_csrf_protection():
         expected_origin = request.host_url.rstrip("/")
         if origin != expected_origin and origin not in _ALLOWED_CORS_ORIGINS:
             return jsonify({"error": "Forbidden", "message": "Origin not allowed"}), 403
+    if request.path != "/api/v1/backup/capture":
+        if not get_backup_gate().try_enter_write():
+            return jsonify({
+                "error": "ServiceUnavailable",
+                "message": "Backup capture in progress, please retry shortly",
+            }), 503
+        g._backup_write_acquired = True
     return None
+
+
+@app.teardown_request
+def release_backup_write_gate(exc=None):
+    if getattr(g, "_backup_write_acquired", False):
+        g._backup_write_acquired = False
+        get_backup_gate().leave_write()
 
 # Disable caching globally
 @app.after_request
@@ -1411,6 +1435,35 @@ def health_check():
             "llm_dashboard",    # Phase 5
         ]
     })
+
+
+@app.route('/api/v1/backup/capture', methods=['POST'])
+@handle_api_errors
+def capture_backup_snapshot():
+    """Create a consistent point-in-time snapshot of data/ and projects/."""
+    body = request.get_json(silent=True) or {}
+    drain_timeout = body.get("drain_timeout", DEFAULT_DRAIN_TIMEOUT_SECONDS)
+    if not isinstance(drain_timeout, (int, float)) or not (0.1 <= float(drain_timeout) <= MAX_DRAIN_TIMEOUT_SECONDS):
+        raise RequestValidationError(
+            f"drain_timeout must be between 0.1 and {int(MAX_DRAIN_TIMEOUT_SECONDS)} seconds"
+        )
+    try:
+        result = capture_snapshot(drain_timeout=float(drain_timeout))
+    except BackupBusyError as exc:
+        return jsonify(APIErrorResponse(
+            error="Conflict",
+            message=str(exc),
+            code=409,
+            timestamp=datetime.now().isoformat(),
+        ).model_dump()), 409
+    except BackupTimeoutError as exc:
+        return jsonify(APIErrorResponse(
+            error="ServiceUnavailable",
+            message=str(exc),
+            code=503,
+            timestamp=datetime.now().isoformat(),
+        ).model_dump()), 503
+    return jsonify(asdict(result)), 201
 
 
 # ── Phase 5: LLM-Kosten-Endpunkt ─────────────────────────────────────────────

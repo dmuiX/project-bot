@@ -18,6 +18,8 @@ from typing import Dict, List, Optional, Any, Tuple
 from dataclasses import asdict, dataclass, replace
 from threading import Lock
 
+from backup_capture import get_backup_gate
+
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.jobstores.memory import MemoryJobStore
@@ -933,11 +935,12 @@ class SchedulerManager:
 
         schedule = self.schedules[schedule_id]
 
-        # Only CLI sequences are supported
-        if schedule.workflow_type == 'cli_sequence':
-            self._execute_cli_sequence(schedule_id)
-        else:
-            logger.error(f"Unsupported workflow type: {schedule.workflow_type}")
+        with get_backup_gate().write_operation():
+            # Only CLI sequences are supported
+            if schedule.workflow_type == 'cli_sequence':
+                self._execute_cli_sequence(schedule_id)
+            else:
+                logger.error(f"Unsupported workflow type: {schedule.workflow_type}")
 
     def _execute_cli_sequence(self, schedule_id: str):
         """Execute CLI command sequence"""
