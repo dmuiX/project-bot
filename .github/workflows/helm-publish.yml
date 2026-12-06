@@ -40,13 +40,13 @@ jobs:
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
 
       - name: Lint Helm chart
-        run: helm lint "${{ env.CHART_PATH }}"
+        run: helm lint "${CHART_PATH}"
 
       - name: Validate rendered templates
         run: |
-          helm template project-bot "${{ env.CHART_PATH }}" > /dev/null
+          helm template project-bot "${CHART_PATH}" > /dev/null
           # Existing ConfigMaps + Secret + HTTPRoute
-          helm template project-bot "${{ env.CHART_PATH }}" \
+          helm template project-bot "${CHART_PATH}" \
             --set existingSecret=project-bot-secrets \
             --set customConfig.existingConfigMap=project-bot-config \
             --set customConfig.mountSuitabilityRules=true \
@@ -56,7 +56,7 @@ jobs:
             --set 'httpRoute.parentRefs[0].name=main-gateway' \
             --set 'httpRoute.hostnames[0]=project-bot.example.local' > /dev/null
           # Inline ConfigMaps + Secret + digest-pinned image + managed RSS schedule
-          helm template project-bot "${{ env.CHART_PATH }}" \
+          helm template project-bot "${CHART_PATH}" \
             --set 'image.digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
             --set 'secrets.OPENAI_API_KEY=dummy' \
             --set 'rssSchedule.id=freelancermap-rss-local' \
@@ -81,36 +81,43 @@ jobs:
           {
             echo "owner_lower=${OWNER_LOWER}"
             echo "chart_version=${CHART_VERSION}"
-            echo "oci_repo=oci://${{ env.REGISTRY }}/${OWNER_LOWER}/charts"
+            echo "oci_repo=oci://${REGISTRY}/${OWNER_LOWER}/charts"
           } >> "$GITHUB_OUTPUT"
 
       - name: Log into GHCR for Helm OCI
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
         run: |
-          echo "$GH_TOKEN" | helm registry login "${{ env.REGISTRY }}" \
-            --username "${{ github.actor }}" \
+          echo "$GH_TOKEN" | helm registry login "${REGISTRY}" \
+            --username "${GH_ACTOR}" \
             --password-stdin
 
       - name: Package and push OCI Helm chart
+        env:
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          OCI_REPO: ${{ steps.meta.outputs.oci_repo }}
         run: |
           mkdir -p dist
-          helm package "${{ env.CHART_PATH }}" \
-            --version "${{ steps.meta.outputs.chart_version }}" \
+          helm package "${CHART_PATH}" \
+            --version "${CHART_VERSION}" \
             --destination dist
-          helm push "dist/project-bot-${{ steps.meta.outputs.chart_version }}.tgz" \
-            "${{ steps.meta.outputs.oci_repo }}"
+          helm push "dist/project-bot-${CHART_VERSION}.tgz" \
+            "${OCI_REPO}"
 
       - name: Job summary
         if: always()
+        env:
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          OCI_REPO: ${{ steps.meta.outputs.oci_repo }}
         run: |
           {
             echo "### Helm Chart OCI Publish"
             echo ""
-            echo "- Chart: \`${{ steps.meta.outputs.oci_repo }}/project-bot\`"
-            echo "- SemVer Version: \`${{ steps.meta.outputs.chart_version }}\`"
+            echo "- Chart: \`${OCI_REPO}/project-bot\`"
+            echo "- SemVer Version: \`${CHART_VERSION}\`"
             echo ""
             echo '```bash'
-            echo "helm upgrade --install project-bot ${{ steps.meta.outputs.oci_repo }}/project-bot --version ${{ steps.meta.outputs.chart_version }} -n project-bot --create-namespace"
+            echo "helm upgrade --install project-bot ${OCI_REPO}/project-bot --version ${CHART_VERSION} -n project-bot --create-namespace"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
