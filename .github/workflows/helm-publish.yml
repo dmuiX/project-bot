@@ -105,16 +105,40 @@ jobs:
           helm push "dist/project-bot-${CHART_VERSION}.tgz" \
             "${OCI_REPO}"
 
-      - name: Notify downstream GitOps sync
+      - name: Check downstream GitOps dispatch config
+        id: dispatch-check
         env:
           DISPATCH_URL: ${{ secrets.GITOPS_DISPATCH_URL }}
-          DISPATCH_TOKEN: ${{ secrets.GITOPS_DISPATCH_TOKEN }}
+          DISPATCH_REPO: ${{ secrets.GITOPS_DISPATCH_REPO }}
+          APP_ID: ${{ secrets.GITOPS_DISPATCH_APP_ID }}
+          APP_KEY: ${{ secrets.GITOPS_DISPATCH_APP_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "${DISPATCH_URL}" ] || [ -z "${DISPATCH_TOKEN}" ]; then
-            echo "Downstream GitOps dispatch secrets not configured; skipping."
-            exit 0
+          if [ -n "${DISPATCH_URL}" ] && [ -n "${DISPATCH_REPO}" ] && [ -n "${APP_ID}" ] && [ -n "${APP_KEY}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Downstream GitOps dispatch App secrets not configured; skipping."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Mint short-lived GitOps dispatch token
+        if: steps.dispatch-check.outputs.enabled == 'true'
+        id: dispatch-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.GITOPS_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.GITOPS_DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ secrets.GITOPS_DISPATCH_REPO }}
+          permission-actions: write
+
+      - name: Notify downstream GitOps sync
+        if: steps.dispatch-check.outputs.enabled == 'true'
+        env:
+          DISPATCH_URL: ${{ secrets.GITOPS_DISPATCH_URL }}
+          DISPATCH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+        run: |
+          set -euo pipefail
           curl -fsS --connect-timeout 10 --max-time 30 --retry 2 -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
