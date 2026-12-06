@@ -1441,9 +1441,19 @@ def health_check():
 @handle_api_errors
 def capture_backup_snapshot():
     """Create a consistent point-in-time snapshot of data/ and projects/."""
-    body = request.get_json(silent=True) or {}
+    raw_body = request.get_json(silent=True)
+    if raw_body is None:
+        body = {}
+    elif not isinstance(raw_body, dict):
+        raise RequestValidationError("Request body must be a JSON object")
+    else:
+        body = raw_body
     drain_timeout = body.get("drain_timeout", DEFAULT_DRAIN_TIMEOUT_SECONDS)
-    if not isinstance(drain_timeout, (int, float)) or not (0.1 <= float(drain_timeout) <= MAX_DRAIN_TIMEOUT_SECONDS):
+    if (
+        isinstance(drain_timeout, bool)
+        or not isinstance(drain_timeout, (int, float))
+        or not (0.1 <= float(drain_timeout) <= MAX_DRAIN_TIMEOUT_SECONDS)
+    ):
         raise RequestValidationError(
             f"drain_timeout must be between 0.1 and {int(MAX_DRAIN_TIMEOUT_SECONDS)} seconds"
         )
