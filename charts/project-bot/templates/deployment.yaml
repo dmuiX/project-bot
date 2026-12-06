@@ -89,9 +89,16 @@ spec:
             - name: LLM_ENABLED
               value: {{ .Values.llm.enabled | quote }}
             {{- $rssSchedule := .Values.rssSchedule | default dict }}
-            {{- if $rssSchedule.id }}
+            {{- $rssScheduleId := $rssSchedule.id | default "" | toString | trim }}
+            {{- if $rssScheduleId }}
+            {{- $extraEnv := .Values.env | default dict }}
+            {{- range $conflictKey := list "PROJECT_BOT_RSS_SCHEDULE_ID" "PROJECT_BOT_RSS_SCHEDULE_ENABLED" "PROJECT_BOT_RSS_SCHEDULE_CRON" "PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE" }}
+            {{- if hasKey $extraEnv $conflictKey }}
+            {{- fail (printf "Do not set env.%s when rssSchedule.id is configured; use rssSchedule.* values instead." $conflictKey) }}
+            {{- end }}
+            {{- end }}
             - name: PROJECT_BOT_RSS_SCHEDULE_ID
-              value: {{ $rssSchedule.id | quote }}
+              value: {{ $rssScheduleId | quote }}
             - name: PROJECT_BOT_RSS_SCHEDULE_ENABLED
               value: {{ $rssSchedule.enabled | default false | quote }}
             {{- with $rssSchedule.cron }}

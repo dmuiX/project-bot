@@ -55,10 +55,12 @@ jobs:
             --set httpRoute.enabled=true \
             --set 'httpRoute.parentRefs[0].name=main-gateway' \
             --set 'httpRoute.hostnames[0]=project-bot.example.local' > /dev/null
-          # Inline ConfigMaps + Secret + digest-pinned image
+          # Inline ConfigMaps + Secret + digest-pinned image + managed RSS schedule
           helm template project-bot "${{ env.CHART_PATH }}" \
             --set 'image.digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
             --set 'secrets.OPENAI_API_KEY=dummy' \
+            --set 'rssSchedule.id=freelancermap-rss-local' \
+            --set 'rssSchedule.enabled=true' \
             --set 'customConfig.configYaml=llm: {}' \
             --set 'customConfig.suitabilityRulesYaml=suitability: {}' \
             --set 'customConfig.searchGroupFiltersYaml=search_group_filters: {}' \
