@@ -164,6 +164,8 @@ def capture_snapshot(
     published = False
     try:
         with active_gate.paused(drain_timeout=drain_timeout):
+            for stale in target_snapshots_dir.glob(".staging-*"):
+                shutil.rmtree(stale, ignore_errors=True)
             staging_dir.mkdir(parents=True, exist_ok=False)
             staged_data = staging_dir / "data"
             staged_projects = staging_dir / "projects"
@@ -219,31 +221,60 @@ def _validate_markdown_project(md_path: Path, state_manager: ProjectStateManager
     except Exception as exc:
         return f"{md_path.name}: failed to read UTF-8 ({exc})"
 
-    if text.startswith("---"):
-        lines = text.splitlines()
-        closing_idx = next(
-            (idx for idx in range(1, len(lines)) if lines[idx].strip() == "---"),
-            None,
-        )
-        if closing_idx is None:
-            return f"{md_path.name}: unclosed YAML frontmatter"
-        frontmatter_raw = "\n".join(lines[1:closing_idx])
-        try:
-            parsed = yaml.safe_load(frontmatter_raw)
-        except yaml.YAMLError as exc:
-            return f"{md_path.name}: invalid YAML frontmatter ({exc})"
-        if parsed is not None and not isinstance(parsed, dict):
-            return f"{md_path.name}: YAML frontmatter must be a mapping"
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return f"{md_path.name}: missing YAML frontmatter delimiter"
+    closing_idx = next(
+        (idx for idx in range(1, len(lines)) if lines[idx].strip() == "---"),
+        None,
+    )
+    if closing_idx is None:
+        return f"{md_path.name}: unclosed YAML frontmatter"
+    frontmatter_raw = "\n".join(lines[1:closing_idx])
+    try:
+        parsed = yaml.safe_load(frontmatter_raw)
+    except yaml.YAMLError as exc:
+        return f"{md_path.name}: invalid YAML frontmatter ({exc})"
+    if not isinstance(parsed, dict) or not parsed:
+        return f"{md_path.name}: YAML frontmatter must be a non-empty mapping"
 
     try:
-        state_manager.read_project_record(str(md_path))
+        record, _ = state_manager.read_project_record(str(md_path))
     except Exception as exc:
         return f"{md_path.name}: ProjectStateManager failed to parse ({exc})"
+    if record is None:
+        return f"{md_path.name}: failed to parse into ProjectRecord"
     return None
 
 
+def _validate_schedules_payload(payload: object) -> List[str]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("schedules"), list):
+        return ["schedules.json: expected object with 'schedules' list"]
+    from scheduler_manager import CommandStep, ExecutionResult, Schedule
+
+    errors: List[str] = []
+    for idx, item in enumerate(payload["schedules"]):
+        if not isinstance(item, dict):
+            errors.append(f"schedules.json[{idx}]: entry must be an object")
+            continue
+        try:
+            entry = dict(item)
+            entry["execution_history"] = [
+                ExecutionResult(**h) for h in entry.get("execution_history", [])
+            ]
+            entry["cli_commands"] = [
+                CommandStep(**c) for c in entry.get("cli_commands", [])
+            ]
+            schedule = Schedule(**entry)
+            if not isinstance(schedule.id, str) or not schedule.id or not isinstance(schedule.name, str):
+                errors.append(f"schedules.json[{idx}]: invalid 'id' or 'name'")
+        except Exception as exc:
+            errors.append(f"schedules.json[{idx}]: invalid schedule entry ({exc})")
+    return errors
+
+
 def verify_backup(backup_dir: Path) -> BackupVerificationResult:
-    """Validate restored data/ JSON files and projects/ Markdown files."""
+    """Validate restored data/ JSON files and projects/ Markdown & ledger files."""
     errors: List[str] = []
     json_checked = 0
     projects_checked = 0
@@ -258,6 +289,9 @@ def verify_backup(backup_dir: Path) -> BackupVerificationResult:
     if errors:
         return BackupVerificationResult(False, 0, 0, errors)
 
+    if not (data_dir / "schedules.json").is_file():
+        errors.append("Missing required state file: data/schedules.json")
+
     for json_path in sorted(data_dir.glob("*.json")):
         json_checked += 1
         try:
@@ -267,20 +301,25 @@ def verify_backup(backup_dir: Path) -> BackupVerificationResult:
             continue
 
         if json_path.name == "schedules.json":
-            if not isinstance(payload, dict) or not isinstance(payload.get("schedules"), list):
-                errors.append("schedules.json: expected object with 'schedules' list")
-            elif not all(
-                isinstance(item, dict) and isinstance(item.get("id"), str) and isinstance(item.get("name"), str)
-                for item in payload["schedules"]
-            ):
-                errors.append("schedules.json: each schedule must have string 'id' and 'name'")
+            errors.extend(_validate_schedules_payload(payload))
         elif json_path.name == "notified_projects.json":
             if not isinstance(payload, dict) or not isinstance(payload.get("notified_ids"), list):
                 errors.append("notified_projects.json: expected object with 'notified_ids' list")
             elif not all(isinstance(item, str) for item in payload["notified_ids"]):
                 errors.append("notified_projects.json: 'notified_ids' entries must be strings")
 
-    state_manager = ProjectStateManager()
+    for json_path in sorted(projects_dir.rglob("*.json")):
+        json_checked += 1
+        try:
+            payload = json.loads(json_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"projects/{json_path.name}: invalid JSON ({exc})")
+            continue
+        if json_path.name == "rss_seen_ledger.json":
+            if not isinstance(payload, dict) or not isinstance(payload.get("entries"), dict):
+                errors.append("projects/rss_seen_ledger.json: expected object with 'entries' mapping")
+
+    state_manager = ProjectStateManager(str(projects_dir))
     for md_path in sorted(projects_dir.rglob("*.md")):
         projects_checked += 1
         error = _validate_markdown_project(md_path, state_manager)
