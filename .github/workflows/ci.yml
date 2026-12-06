@@ -88,3 +88,6 @@ jobs:
       id-token: write
       attestations: write
     uses: ./.github/workflows/docker-publish.yml
+    secrets:
+      GITOPS_DISPATCH_URL: ${{ secrets.GITOPS_DISPATCH_URL }}
+      GITOPS_DISPATCH_TOKEN: ${{ secrets.GITOPS_DISPATCH_TOKEN }}
