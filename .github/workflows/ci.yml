@@ -90,4 +90,6 @@ jobs:
     uses: ./.github/workflows/docker-publish.yml
     secrets:
       GITOPS_DISPATCH_URL: ${{ secrets.GITOPS_DISPATCH_URL }}
-      GITOPS_DISPATCH_TOKEN: ${{ secrets.GITOPS_DISPATCH_TOKEN }}
+      GITOPS_DISPATCH_REPO: ${{ secrets.GITOPS_DISPATCH_REPO }}
+      GITOPS_DISPATCH_APP_ID: ${{ secrets.GITOPS_DISPATCH_APP_ID }}
+      GITOPS_DISPATCH_APP_PRIVATE_KEY: ${{ secrets.GITOPS_DISPATCH_APP_PRIVATE_KEY }}
