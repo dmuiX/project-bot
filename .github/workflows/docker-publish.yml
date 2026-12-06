@@ -1,12 +1,7 @@
 name: Docker Publish
 
 on:
-  workflow_run:
-    workflows: ["Python Tests"]
-    branches:
-      - main
-    types:
-      - completed
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -21,9 +16,6 @@ permissions:
 
 jobs:
   build-and-publish:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -89,10 +81,12 @@ jobs:
           exit-code: "0"
 
       - name: Smoke-test container health and frontend
+        env:
+          IMAGE_NAME: ${{ steps.lowercase.outputs.image_name }}
         run: |
           docker run -d --name project-bot-test \
             -p 127.0.0.1:8002:8002 \
-            "localhost/${{ steps.lowercase.outputs.image_name }}:test"
+            "localhost/${IMAGE_NAME}:test"
 
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8002/api/v1/health; then
@@ -134,9 +128,10 @@ jobs:
 
       - name: Sign published image with Cosign
         env:
+          IMAGE_NAME: ${{ steps.lowercase.outputs.image_name }}
           DIGEST: ${{ steps.build-and-push.outputs.digest }}
         run: |
-          IMAGE_URI="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.image_name }}@${DIGEST}"
+          IMAGE_URI="${REGISTRY}/${IMAGE_NAME}@${DIGEST}"
           cosign sign --yes "$IMAGE_URI"
 
       - name: Attest build provenance
@@ -153,6 +148,7 @@ jobs:
         id: chart-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
           NEW_DIGEST: ${{ steps.build-and-push.outputs.digest }}
         run: |
           set -euo pipefail
@@ -196,12 +192,12 @@ jobs:
 
           helm lint charts/project-bot
           OWNER_LOWER="${GITHUB_REPOSITORY_OWNER,,}"
-          echo "$GH_TOKEN" | helm registry login "${{ env.REGISTRY }}" \
-            --username "${{ github.actor }}" \
+          echo "$GH_TOKEN" | helm registry login "${REGISTRY}" \
+            --username "${GH_ACTOR}" \
             --password-stdin
           mkdir -p dist
           helm package charts/project-bot --version "$NEW_VERSION" --destination dist
-          helm push "dist/project-bot-${NEW_VERSION}.tgz" "oci://${{ env.REGISTRY }}/${OWNER_LOWER}/charts"
+          helm push "dist/project-bot-${NEW_VERSION}.tgz" "oci://${REGISTRY}/${OWNER_LOWER}/charts"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -211,11 +207,16 @@ jobs:
 
       - name: Job summary
         if: always()
+        env:
+          IMAGE_NAME: ${{ steps.lowercase.outputs.image_name }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          CHART_VERSION: ${{ steps.chart-release.outputs.chart_version }}
         run: |
           {
             echo "### Docker & Helm Chart Publish"
             echo ""
-            echo "- Immutable reference (digest): \`${{ env.REGISTRY }}/${{ steps.lowercase.outputs.image_name }}@${{ steps.build-and-push.outputs.digest }}\`"
-            echo "- Digest: \`${{ steps.build-and-push.outputs.digest }}\`"
-            echo "- Helm Chart: \`oci://${{ env.REGISTRY }}/${{ github.repository_owner }}/charts/project-bot:${{ steps.chart-release.outputs.chart_version }}\`"
+            echo "- Immutable reference (digest): \`${REGISTRY}/${IMAGE_NAME}@${DIGEST}\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Helm Chart: \`oci://${REGISTRY}/${REPO_OWNER}/charts/project-bot:${CHART_VERSION}\`"
           } >> "$GITHUB_STEP_SUMMARY"

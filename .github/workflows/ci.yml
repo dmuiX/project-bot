@@ -78,3 +78,13 @@ jobs:
         env:
           VITE_RELEASE_TAG: ci
         run: npm run build
+
+  docker-publish:
+    needs: [security-gate, pytest, frontend-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/docker-publish.yml
