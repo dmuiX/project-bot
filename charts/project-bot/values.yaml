@@ -59,6 +59,15 @@ rssSchedule:
   cron: "*/15 * * * *"
   timeZone: "Europe/Berlin"
 
+# Optional deployment-managed Email (IMAP) scan schedule.
+# When id is set, enabled/cron/timeZone override the matching schedule on every startup
+# and lock it as read-only in the dashboard. Leave id empty to manage schedules in the UI.
+emailSchedule:
+  id: ""
+  enabled: false
+  cron: "*/15 * * * *"
+  timeZone: "Europe/Berlin"
+
 # Credentials / API keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY,
 # EMAIL_PASSWORD, FREELANCE_USERNAME, FREELANCE_PASSWORD, ...)
 # Recommended: reference an existing Secret (e.g. via ExternalSecrets / SOPS / SealedSecrets).

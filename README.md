@@ -248,9 +248,9 @@ Project Bot ships a published OCI Helm chart (`oci://ghcr.io/dmuix/charts/projec
    - On every push to `main`, `Python Tests` (`pytest`) runs first.
    - Only after `Python Tests` succeeds does `.github/workflows/docker-publish.yml` build, scan (Trivy), sign (Cosign) `ghcr.io/dmuix/project-bot@sha256:...`, auto-increment the patch version in `charts/project-bot/Chart.yaml`, pin the new digest in `charts/project-bot/values.yaml`, and push the matching OCI Helm chart to GHCR (with `cancel-in-progress: true`).
 
-#### Manage the RSS scan schedule with Helm
+#### Manage RSS and Email scan schedules with Helm
 
-To control an RSS scan schedule declaratively via Helm (instead of one-time seeding with `customConfig.schedulesJson`), set `rssSchedule` in your Helm values:
+To control RSS and IMAP email scan schedules declaratively via Helm (instead of one-time seeding with `customConfig.schedulesJson`), set `rssSchedule` and/or `emailSchedule` in your Helm values:
 
 ```yaml
 rssSchedule:
@@ -258,11 +258,17 @@ rssSchedule:
   enabled: true
   cron: "*/15 * * * *"
   timeZone: "Europe/Berlin"
+
+emailSchedule:
+  id: "email-ingest-local"
+  enabled: true
+  cron: "*/15 * * * *"
+  timeZone: "Europe/Berlin"
 ```
 
-- **Adopting an existing schedule:** Set `rssSchedule.id` to its `id` from `GET /api/v1/schedules` and remove the old seed from `customConfig.schedulesJson`. Existing workflow steps and execution history are preserved; `enabled`, `cron`, and `timeZone` are applied on every Pod startup.
+- **Adopting an existing schedule:** Set `rssSchedule.id` or `emailSchedule.id` to its `id` from `GET /api/v1/schedules` and remove the old seed from `customConfig.schedulesJson`. Existing workflow steps and execution history are preserved; `enabled`, `cron`, and `timeZone` are applied on every Pod startup. Both IDs must be distinct.
 - **Dashboard behavior:** Managed schedules are read-only in the UI/API (edit, toggle, and delete return `409 Conflict`), while manual runs and execution history remain available.
-- **Reverting to dashboard control:** Leave `rssSchedule.id` empty; the schedule resumes from its last saved state in `data/schedules.json`.
+- **Reverting to dashboard control:** Leave `rssSchedule.id` / `emailSchedule.id` empty; the schedule resumes from its last saved state in `data/schedules.json`.
 
 ### Environment Configuration
 

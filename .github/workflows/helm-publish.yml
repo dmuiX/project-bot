@@ -61,6 +61,8 @@ jobs:
             --set 'secrets.OPENAI_API_KEY=dummy' \
             --set 'rssSchedule.id=freelancermap-rss-local' \
             --set 'rssSchedule.enabled=true' \
+            --set 'emailSchedule.id=email-ingest-local' \
+            --set 'emailSchedule.enabled=true' \
             --set 'customConfig.configYaml=llm: {}' \
             --set 'customConfig.suitabilityRulesYaml=suitability: {}' \
             --set 'customConfig.searchGroupFiltersYaml=search_group_filters: {}' \

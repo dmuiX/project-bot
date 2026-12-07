@@ -13,8 +13,9 @@ from scheduler_manager import CommandStep, ExecutionResult, Schedule, SchedulerM
 def schedules_file(tmp_path, monkeypatch):
     path = tmp_path / "schedules.json"
     monkeypatch.setattr(scheduler_manager, "SCHEDULES_FILE", path)
-    for key in ("ID", "ENABLED", "CRON", "TIME_ZONE"):
-        monkeypatch.delenv(f"PROJECT_BOT_RSS_SCHEDULE_{key}", raising=False)
+    for prefix in ("PROJECT_BOT_RSS_SCHEDULE", "PROJECT_BOT_EMAIL_SCHEDULE"):
+        for key in ("ID", "ENABLED", "CRON", "TIME_ZONE"):
+            monkeypatch.delenv(f"{prefix}_{key}", raising=False)
     return path
 
 
@@ -138,5 +139,66 @@ def test_managed_schedule_is_read_only_over_http(schedules_file, monkeypatch):
         assert client.post(f"{base}/existing-rss/toggle").status_code == 409
         assert client.delete(f"{base}/existing-rss").status_code == 409
         assert client.put(f"{base}/custom", json={"cron_schedule": "0 * * * *"}).status_code == 200
+    finally:
+        manager.stop()
+
+
+def test_managed_email_schedule_creates_default_alongside_rss(schedules_file, monkeypatch):
+    monkeypatch.setenv("PROJECT_BOT_RSS_SCHEDULE_ID", "rss-local")
+    monkeypatch.setenv("PROJECT_BOT_RSS_SCHEDULE_ENABLED", "true")
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_ID", "email-local")
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_ENABLED", "true")
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_CRON", "*/10 * * * *")
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_TIME_ZONE", "UTC")
+
+    manager = start_manager()
+    assert {job.id for job in manager.scheduler.get_jobs()} == {"job_rss-local", "job_email-local"}
+    email_schedule = manager.get_schedule("email-local")
+    assert email_schedule.cron_schedule == "*/10 * * * *"
+    assert email_schedule.timezone == "UTC"
+    assert [step.command for step in email_schedule.cli_commands] == [
+        "python main.py --email-ingest --no-applications --no-purge",
+        "python notify_accepted.py",
+    ]
+    assert manager.is_managed_schedule("rss-local")
+    assert manager.is_managed_schedule("email-local")
+
+
+def test_managed_email_and_rss_duplicate_id_fails_fast(schedules_file, monkeypatch):
+    monkeypatch.setenv("PROJECT_BOT_RSS_SCHEDULE_ID", "same-id")
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_ID", "same-id")
+    with pytest.raises(ValueError, match="must be distinct"):
+        start_manager()
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("ENABLED", "yes"),
+    ("CRON", "invalid"),
+    ("TIME_ZONE", "Invalid/Zone"),
+])
+def test_invalid_managed_email_config_fails_fast(schedules_file, monkeypatch, key, value):
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_ID", "email-local")
+    monkeypatch.setenv(f"PROJECT_BOT_EMAIL_SCHEDULE_{key}", value)
+    with pytest.raises(ValueError):
+        start_manager()
+
+
+def test_managed_email_schedule_is_read_only_over_http(schedules_file, monkeypatch):
+    import server_enhanced
+
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_ID", "email-local")
+    monkeypatch.setenv("PROJECT_BOT_EMAIL_SCHEDULE_ENABLED", "true")
+    manager = start_manager()
+    monkeypatch.setattr(server_enhanced, "scheduler_manager", manager)
+    manager.scheduler.start(paused=True)
+    try:
+        client = server_enhanced.app.test_client()
+        base = "/api/v1/schedules"
+
+        listed = {item["id"]: item for item in client.get(base).get_json()}
+        assert listed["email-local"]["managed"] is True
+        assert client.put(f"{base}/email-local", json={"cron_schedule": "0 * * * *"}).status_code == 409
+        assert client.post(f"{base}/email-local/toggle").status_code == 409
+        assert client.delete(f"{base}/email-local").status_code == 409
     finally:
         manager.stop()

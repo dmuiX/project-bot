@@ -90,8 +90,13 @@ spec:
               value: {{ .Values.llm.enabled | quote }}
             {{- $rssSchedule := .Values.rssSchedule | default dict }}
             {{- $rssScheduleId := $rssSchedule.id | default "" | toString | trim }}
-            {{- if $rssScheduleId }}
+            {{- $emailSchedule := .Values.emailSchedule | default dict }}
+            {{- $emailScheduleId := $emailSchedule.id | default "" | toString | trim }}
+            {{- if and $rssScheduleId $emailScheduleId (eq $rssScheduleId $emailScheduleId) }}
+            {{- fail "rssSchedule.id and emailSchedule.id must be distinct." }}
+            {{- end }}
             {{- $extraEnv := .Values.env | default dict }}
+            {{- if $rssScheduleId }}
             {{- range $conflictKey := list "PROJECT_BOT_RSS_SCHEDULE_ID" "PROJECT_BOT_RSS_SCHEDULE_ENABLED" "PROJECT_BOT_RSS_SCHEDULE_CRON" "PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE" }}
             {{- if hasKey $extraEnv $conflictKey }}
             {{- fail (printf "Do not set env.%s when rssSchedule.id is configured; use rssSchedule.* values instead." $conflictKey) }}
@@ -107,6 +112,25 @@ spec:
             {{- end }}
             {{- with $rssSchedule.timeZone }}
             - name: PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if $emailScheduleId }}
+            {{- range $conflictKey := list "PROJECT_BOT_EMAIL_SCHEDULE_ID" "PROJECT_BOT_EMAIL_SCHEDULE_ENABLED" "PROJECT_BOT_EMAIL_SCHEDULE_CRON" "PROJECT_BOT_EMAIL_SCHEDULE_TIME_ZONE" }}
+            {{- if hasKey $extraEnv $conflictKey }}
+            {{- fail (printf "Do not set env.%s when emailSchedule.id is configured; use emailSchedule.* values instead." $conflictKey) }}
+            {{- end }}
+            {{- end }}
+            - name: PROJECT_BOT_EMAIL_SCHEDULE_ID
+              value: {{ $emailScheduleId | quote }}
+            - name: PROJECT_BOT_EMAIL_SCHEDULE_ENABLED
+              value: {{ $emailSchedule.enabled | default false | quote }}
+            {{- with $emailSchedule.cron }}
+            - name: PROJECT_BOT_EMAIL_SCHEDULE_CRON
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $emailSchedule.timeZone }}
+            - name: PROJECT_BOT_EMAIL_SCHEDULE_TIME_ZONE
               value: {{ . | quote }}
             {{- end }}
             {{- end }}

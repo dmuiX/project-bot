@@ -96,6 +96,7 @@ SCHEDULES_FILE = Path("data/schedules.json")
 DEFAULT_TIMEZONE = ZoneInfo('Europe/Berlin')
 JOB_TIMEOUT_SECONDS = 1800  # 30 minutes timeout
 LOCAL_RSS_COMMAND = "python main.py --rss-ingest --no-applications --no-purge"
+LOCAL_EMAIL_COMMAND = "python main.py --email-ingest --no-applications --no-purge"
 
 @dataclass
 class CommandStep:
@@ -212,36 +213,69 @@ class SchedulerManager:
         self.schedules: Dict[str, Schedule] = {}
         self.scheduler = None
         self._managed_rss_id = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_ID", "").strip() or None
+        self._managed_email_id = os.environ.get("PROJECT_BOT_EMAIL_SCHEDULE_ID", "").strip() or None
+        if self._managed_rss_id and self._managed_email_id and self._managed_rss_id == self._managed_email_id:
+            raise ValueError("PROJECT_BOT_RSS_SCHEDULE_ID and PROJECT_BOT_EMAIL_SCHEDULE_ID must be distinct")
+        self._managed_schedule_ids = {
+            sid for sid in (self._managed_rss_id, self._managed_email_id) if sid
+        }
         self._setup_scheduler()
         self._load_schedules()
         if self._managed_rss_id:
-            self._apply_managed_rss_schedule(self._managed_rss_id)
+            self._apply_managed_schedule(
+                schedule_id=self._managed_rss_id,
+                env_prefix="PROJECT_BOT_RSS_SCHEDULE",
+                label="RSS",
+                default_name="Freelancermap RSS",
+                default_description="Runs the RSS workflow at the deployment-managed cadence.",
+                default_command=LOCAL_RSS_COMMAND,
+                default_step_name="RSS Scrape & Local Evaluation",
+            )
+        if self._managed_email_id:
+            self._apply_managed_schedule(
+                schedule_id=self._managed_email_id,
+                env_prefix="PROJECT_BOT_EMAIL_SCHEDULE",
+                label="Email",
+                default_name="Email Ingestion (IMAP)",
+                default_description="Runs the IMAP email ingestion workflow at the deployment-managed cadence.",
+                default_command=LOCAL_EMAIL_COMMAND,
+                default_step_name="Email Scrape & Local Evaluation",
+            )
         for schedule in self.schedules.values():
             if schedule.enabled:
                 self._add_schedule_to_scheduler(schedule)
         self._initialized = True
 
-    def _apply_managed_rss_schedule(self, schedule_id: str) -> None:
-        enabled = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_ENABLED", "false").strip().lower()
+    def _apply_managed_schedule(
+        self,
+        schedule_id: str,
+        env_prefix: str,
+        label: str,
+        default_name: str,
+        default_description: str,
+        default_command: str,
+        default_step_name: str,
+    ) -> None:
+        enabled = os.environ.get(f"{env_prefix}_ENABLED", "false").strip().lower()
         if enabled not in {"true", "false"}:
-            raise ValueError("PROJECT_BOT_RSS_SCHEDULE_ENABLED must be true or false")
-        cron = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_CRON", "*/15 * * * *")
-        timezone = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE", "Europe/Berlin")
+            raise ValueError(f"{env_prefix}_ENABLED must be true or false")
+        cron = os.environ.get(f"{env_prefix}_CRON", "*/15 * * * *")
+        timezone = os.environ.get(f"{env_prefix}_TIME_ZONE", "Europe/Berlin")
         try:
             build_cron_trigger(cron, ZoneInfo(timezone))
         except (ValueError, KeyError) as exc:
-            raise ValueError("Invalid managed RSS schedule cron or time zone") from exc
+            raise ValueError(f"Invalid managed {label} schedule cron or time zone") from exc
 
         previous = self.schedules.get(schedule_id)
         if previous is None:
             previous = Schedule(
                 id=schedule_id,
-                name="Freelancermap RSS",
-                description="Runs the RSS workflow at the deployment-managed cadence.",
+                name=default_name,
+                description=default_description,
                 enabled=False,
                 workflow_type="cli_sequence",
                 cli_commands=[
-                    CommandStep(LOCAL_RSS_COMMAND, "RSS Scrape & Local Evaluation", timeout=600),
+                    CommandStep(default_command, default_step_name, timeout=600),
                     CommandStep("python notify_accepted.py", "Email Notification (New Accepted)",
                                 timeout=120, continue_on_error=True),
                 ],
@@ -254,7 +288,7 @@ class SchedulerManager:
         )
 
     def is_managed_schedule(self, schedule_id: str) -> bool:
-        return bool(self._managed_rss_id) and schedule_id == self._managed_rss_id
+        return schedule_id in self._managed_schedule_ids
 
     def _require_editable_schedule(self, schedule_id: str) -> None:
         if self.is_managed_schedule(schedule_id):
