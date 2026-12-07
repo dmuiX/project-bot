@@ -1,0 +1,11 @@
+{{- if not (empty .Values.managedSchedules) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "project-bot.fullname" . }}-schedules
+  labels:
+    {{- include "project-bot.labels" . | nindent 4 }}
+data:
+  managed-schedules.yaml: |
+    {{- toYaml .Values.managedSchedules | nindent 4 }}
+{{- end }}

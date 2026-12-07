@@ -50,10 +50,32 @@ env:
 llm:
   enabled: true
 
-# Optional deployment-managed RSS scan schedule.
+# Optional declarative list of deployment-managed schedules.
+# When non-empty, the chart mounts them at /app/managed-schedules.yaml and sets
+# PROJECT_BOT_MANAGED_SCHEDULES_FILE. On every startup, Project Bot reconciles
+# schedules 1:1 against this list (create, update, prune) while preserving
+# execution_history and last_run from the PVC, and locks schedule edits in the UI/API.
+# Mutually exclusive with rssSchedule.id.
+managedSchedules: []
+#  - id: "projekt-feeds"
+#    name: "Projekt-Feeds (Lokal)"
+#    description: "Scrapes configured feeds and evaluates locally"
+#    enabled: true
+#    cron: "*/15 * * * *"
+#    timeZone: "Europe/Berlin"
+#    commands:
+#      - name: "RSS Scrape & Local Evaluation"
+#        command: "python main.py --rss-ingest --no-applications --no-purge"
+#        timeout: 600
+#      - name: "Email Notification (New Accepted)"
+#        command: "python notify_accepted.py"
+#        timeout: 120
+#        continueOnError: true
+
+# Optional deployment-managed RSS scan schedule (legacy single-schedule mode).
 # When id is set, enabled/cron/timeZone (and optional name/description) override the
 # matching schedule on every startup and lock it as read-only in the dashboard.
-# Leave id empty to manage schedules in the UI.
+# Leave id empty to manage schedules in the UI or via managedSchedules.
 rssSchedule:
   id: ""
   name: ""

@@ -12,6 +12,7 @@ import logging
 import sys
 import shlex
 import re
+import yaml
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
@@ -211,15 +212,123 @@ class SchedulerManager:
 
         self.schedules: Dict[str, Schedule] = {}
         self.scheduler = None
+        self._managed_schedules_file = os.environ.get("PROJECT_BOT_MANAGED_SCHEDULES_FILE", "").strip() or None
         self._managed_rss_id = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_ID", "").strip() or None
+        if self._managed_schedules_file and self._managed_rss_id:
+            raise ValueError("Cannot set both PROJECT_BOT_MANAGED_SCHEDULES_FILE and PROJECT_BOT_RSS_SCHEDULE_ID")
         self._setup_scheduler()
         self._load_schedules()
-        if self._managed_rss_id:
+        if self._managed_schedules_file:
+            self._apply_managed_schedules_file(self._managed_schedules_file)
+        elif self._managed_rss_id:
             self._apply_managed_rss_schedule(self._managed_rss_id)
         for schedule in self.schedules.values():
             if schedule.enabled:
                 self._add_schedule_to_scheduler(schedule)
         self._initialized = True
+
+    def _apply_managed_schedules_file(self, file_path: str) -> None:
+        path = Path(file_path)
+        if not path.is_file():
+            raise ValueError(f"Managed schedules file not found: {file_path}")
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"Invalid managed schedules YAML in {file_path}") from exc
+
+        if raw is None:
+            entries = []
+        elif isinstance(raw, list):
+            entries = raw
+        elif isinstance(raw, dict) and isinstance(raw.get("schedules"), list):
+            entries = raw["schedules"]
+        else:
+            raise ValueError("Managed schedules file must contain a list of schedules")
+
+        reconciled: Dict[str, Schedule] = {}
+        for idx, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                raise ValueError(f"Managed schedule entry #{idx} must be a mapping")
+            schedule_id = str(entry.get("id", "")).strip()
+            if not schedule_id:
+                raise ValueError(f"Managed schedule entry #{idx} is missing a non-empty 'id'")
+            if schedule_id in reconciled:
+                raise ValueError(f"Duplicate managed schedule id: {schedule_id}")
+
+            name = str(entry.get("name", "")).strip()
+            if not name:
+                raise ValueError(f"Managed schedule '{schedule_id}' is missing a non-empty 'name'")
+            description = str(entry.get("description") or "").strip()
+
+            enabled = entry.get("enabled", True)
+            if not isinstance(enabled, bool):
+                raise ValueError(f"Managed schedule '{schedule_id}' field 'enabled' must be a boolean")
+
+            cron = str(entry.get("cron") or entry.get("cron_schedule") or "").strip()
+            timezone = str(entry.get("timeZone") or entry.get("timezone") or "Europe/Berlin").strip()
+            if not cron:
+                raise ValueError(f"Managed schedule '{schedule_id}' is missing 'cron'")
+            try:
+                build_cron_trigger(cron, ZoneInfo(timezone))
+            except (ValueError, KeyError) as exc:
+                raise ValueError(f"Invalid cron or time zone for managed schedule '{schedule_id}'") from exc
+
+            raw_commands = entry.get("commands") if "commands" in entry else entry.get("cli_commands")
+            if not isinstance(raw_commands, list) or not raw_commands:
+                raise ValueError(f"Managed schedule '{schedule_id}' must define a non-empty 'commands' list")
+
+            steps: List[CommandStep] = []
+            for step_idx, raw_step in enumerate(raw_commands):
+                if not isinstance(raw_step, dict):
+                    raise ValueError(f"Managed schedule '{schedule_id}' command #{step_idx} must be a mapping")
+                cmd = str(raw_step.get("command", "")).strip()
+                step_name = str(raw_step.get("name", "")).strip() or f"Step {step_idx + 1}"
+                if not cmd:
+                    raise ValueError(f"Managed schedule '{schedule_id}' command #{step_idx} is missing 'command'")
+                timeout = raw_step.get("timeout", 300)
+                if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+                    raise ValueError(f"Managed schedule '{schedule_id}' command #{step_idx} has invalid 'timeout'")
+                continue_on_error = raw_step.get(
+                    "continueOnError", raw_step.get("continue_on_error", False)
+                )
+                retry_count = raw_step.get("retryCount", raw_step.get("retry_count", 0))
+                if isinstance(retry_count, bool) or not isinstance(retry_count, int) or retry_count < 0:
+                    raise ValueError(f"Managed schedule '{schedule_id}' command #{step_idx} has invalid 'retryCount'")
+                steps.append(
+                    CommandStep(
+                        command=cmd,
+                        name=step_name,
+                        description=raw_step.get("description"),
+                        timeout=timeout,
+                        continue_on_error=bool(continue_on_error),
+                        retry_count=retry_count,
+                        environment=raw_step.get("environment"),
+                    )
+                )
+
+            previous = self.schedules.get(schedule_id)
+            metadata = entry.get("metadata") if isinstance(entry.get("metadata"), dict) else (
+                dict(previous.metadata) if previous and previous.metadata else {}
+            )
+            reconciled[schedule_id] = Schedule(
+                id=schedule_id,
+                name=name,
+                description=description,
+                enabled=enabled,
+                workflow_type="cli_sequence",
+                cli_commands=steps,
+                cron_schedule=cron,
+                timezone=timezone,
+                created_at=previous.created_at if previous else datetime.now().isoformat(),
+                updated_at=datetime.now().isoformat(),
+                last_run=previous.last_run if previous else None,
+                last_status=previous.last_status if previous else None,
+                execution_history=list(previous.execution_history) if previous else [],
+                metadata=metadata,
+            )
+
+        self.schedules = reconciled
+        self._save_schedules()
 
     def _apply_managed_rss_schedule(self, schedule_id: str) -> None:
         enabled = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_ENABLED", "false").strip().lower()
@@ -258,6 +367,8 @@ class SchedulerManager:
         )
 
     def is_managed_schedule(self, schedule_id: str) -> bool:
+        if self._managed_schedules_file:
+            return True
         return bool(self._managed_rss_id) and schedule_id == self._managed_rss_id
 
     def _require_editable_schedule(self, schedule_id: str) -> None:
@@ -371,6 +482,8 @@ class SchedulerManager:
                         cron_schedule: str = "0 9 * * 1-5", timezone: str = "Europe/Berlin",
                         metadata: Dict[str, Any] = None) -> Schedule:
         """Create a new schedule"""
+        if self._managed_schedules_file:
+            raise ManagedScheduleError("Schedules are deployment-managed. Change them in Helm values.")
         schedule_id = str(uuid.uuid4())
         now = datetime.now().isoformat()
 
