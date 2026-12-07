@@ -4,7 +4,7 @@ image:
   repository: ghcr.io/dmuix/project-bot
   pullPolicy: IfNotPresent
   # Preferred: pin an immutable image digest (e.g. "sha256:...")
-  digest: "sha256:1c9889e5ef67da47e03eb864cead4b0d1ed065d42ee0e2b4c0c7ff12bdcbe6be"
+  digest: "sha256:8285163166a8553113d7a8c6820ffaba084c5611bf60c4e521857878ae9e8adb"
   # Fallback tag used only when image.digest is empty
   tag: "latest"
 
