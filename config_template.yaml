@@ -234,16 +234,23 @@ providers:
         max_emails: 50
         move_processed: true
 
-  # Example of virtual7 career portal (HTML job listing)
+  # Example of any HTML career page / job board using the generic html_listing adapter
+  # Works with Schema.org JobPosting JSON-LD (and <main>/<article> HTML fallback).
   # virtual7:
   #   enabled: true
+  #   adapter: html_listing
+  #   name: "virtual7 GmbH"
   #   channels:
   #     rss:
   #       feed_urls: ["https://virtual7.de/jobs/"]
   #       limit: 100
   #       max_age_days: 0
-  #       # Optional: filter by listing badge, e.g. ["Projektbasiert"] or ["Festanstellung"]
-  #       # employment_types: []
+  #       # Optional tuning knobs for any career site:
+  #       # link_selector: ".results_list_wrapper a[href]"
+  #       # link_pattern: "^https://virtual7\\.de/jobs/[^/]+/?$"
+  #       # url_exclude_patterns: ["/feed/?$"]
+  #       # include_card_text: ["Projektbasiert"]
+  #       # exclude_card_text: ["Praktikum"]
 
 # Configuration Notes:
 #

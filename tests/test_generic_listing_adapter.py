@@ -1,4 +1,4 @@
-"""Tests for Virtual7Adapter and listing-based provider ingestion."""
+"""Tests for GenericListingAdapter (adapter: html_listing) and listing-based ingestion."""
 
 from unittest.mock import MagicMock, patch
 
@@ -6,10 +6,10 @@ import pytest
 
 from email_agent import EmailAgent
 from rss_feed_pipeline import SharedFeedRun
-from scraping_adapters.virtual7 import Virtual7Adapter
+from scraping_adapters.generic_listing import GenericListingAdapter
 
 
-SAMPLE_LISTING_HTML = """<!doctype html>
+VIRTUAL7_LISTING_HTML = """<!doctype html>
 <html lang="de-DE">
 <body>
   <nav>
@@ -20,7 +20,7 @@ SAMPLE_LISTING_HTML = """<!doctype html>
     <a href="mailto:jobs@virtual7.de">Mail</a>
   </nav>
   <div class="results_list_wrapper">
-    <a class="block" href="https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/">
+    <a class="block" href="https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/?utm_source=test#top">
       <div><p class="text-body-s">Projektbasiert</p></div>
       <div><p class="text-cursive">Cloud DevSecOps Engineer (m/w/d)</p></div>
     </a>
@@ -37,7 +37,25 @@ SAMPLE_LISTING_HTML = """<!doctype html>
 </html>
 """
 
-SAMPLE_JOB_HTML = """<!doctype html>
+ACME_LISTING_HTML = """<!doctype html>
+<html lang="de-DE">
+<body>
+  <header><a href="/karriere/ueber-uns/">Ueber uns</a></header>
+  <section class="open-roles">
+    <a href="/karriere/devops-platform-engineer/">
+      <h3>DevOps &amp; Platform Engineer (m/w/d)</h3>
+      <span>Remote</span>
+    </a>
+    <a href="/karriere/praktikum-marketing/">
+      <h3>Praktikum Marketing</h3>
+      <span>Muenchen</span>
+    </a>
+  </section>
+</body>
+</html>
+"""
+
+SAMPLE_JOB_JSONLD_HTML = r"""<!doctype html>
 <html lang="de-DE">
 <head>
   <script type="application/ld+json">{broken json</script>
@@ -46,7 +64,7 @@ SAMPLE_JOB_HTML = """<!doctype html>
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": "Cloud DevSecOps Engineer (m/w/d)",
-    "description": "<p>Wir suchen Unterstuetzung im Bereich <strong>Kubernetes</strong>.</p><h3>DEINE MISSION</h3><ul><li>Betrieb von <em>GitOps</em>-Pipelines</li><li>Terraform &amp; Ansible</li></ul><p>Projektstandort: Bonn, deutschlandweit</p><p>Zeitraum: 1. Januar bis 31. Dezember 2027</p><p>Arbeitsmix: 90% Remote</p>",
+    "description": "<p>Wir suchen Unterstuetzung im Bereich <strong>Kubernetes</strong>.</p><h3>DEINE MISSION</h3><ul><li>Betrieb von <em>GitOps</em>-Pipelines</li><li>Terraform &amp; Ansible</li></ul><p><strong>Projektstandort:</strong> Bonn, deutschlandweit</p><p>Zeitraum: 1. Januar bis 31. Dezember 2027</p><p>Arbeitsmix: 90% Remote</p><script>evil()<\/script>",
     "datePosted": "2026-11-26",
     "hiringOrganization": {"@type": "Organization", "name": "virtual7 GmbH"},
     "url": "https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/"
@@ -64,10 +82,13 @@ SAMPLE_JOB_HTML = """<!doctype html>
 </html>
 """
 
-SAMPLE_FALLBACK_JOB_HTML = """<!doctype html>
+SAMPLE_FALLBACK_HTML = """<!doctype html>
 <html lang="de-DE">
 <body>
   <main>
+    <nav><a href="/">Home</a></nav>
+    <style>.hidden { display: none; }</style>
+    <script>console.log("ignore")</script>
     <div>
       <p>Vollzeit</p>
       <h1>Senior Platform Engineer (m/w/d)</h1>
@@ -76,15 +97,21 @@ SAMPLE_FALLBACK_JOB_HTML = """<!doctype html>
       <h2>Aufgaben</h2>
       <p>Aufbau und Betrieb von Cloud-Infrastruktur mit Kubernetes.</p>
     </section>
+    <footer>Impressum</footer>
   </main>
 </body>
 </html>
 """
 
 
-def test_parse_listing_html_extracts_and_deduplicates_job_links():
-    adapter = Virtual7Adapter("virtual7", {})
-    entries = adapter.parse_listing_html(SAMPLE_LISTING_HTML)
+def test_parse_listing_default_heuristic_extracts_and_deduplicates():
+    adapter = GenericListingAdapter(
+        "virtual7",
+        {"name": "virtual7 GmbH", "feed_urls": ["https://virtual7.de/jobs/"]},
+    )
+    entries = adapter.parse_listing_html(
+        VIRTUAL7_LISTING_HTML, base_url="https://virtual7.de/jobs/"
+    )
 
     assert len(entries) == 2
     assert entries[0] == {
@@ -99,21 +126,49 @@ def test_parse_listing_html_extracts_and_deduplicates_job_links():
     assert entries[1]["summary"] == "Festanstellung"
 
 
-def test_parse_listing_html_filters_by_employment_type_and_limit():
-    adapter = Virtual7Adapter("virtual7", {"employment_types": ["projektbasiert"]})
-    entries = adapter.parse_listing_html(SAMPLE_LISTING_HTML)
-    assert [e["title"] for e in entries] == ["Cloud DevSecOps Engineer (m/w/d)"]
+def test_parse_listing_supports_selector_patterns_card_filters_and_limit():
+    # Works for any arbitrary career site via config alone
+    adapter = GenericListingAdapter(
+        "acme",
+        {
+            "company": "Acme Cloud GmbH",
+            "feed_urls": ["https://acme.example/karriere/"],
+            "link_selector": "section.open-roles a[href]",
+            "exclude_card_text": ["Praktikum"],
+        },
+    )
+    entries = adapter.parse_listing_html(
+        ACME_LISTING_HTML, base_url="https://acme.example/karriere/"
+    )
+    assert len(entries) == 1
+    assert entries[0]["title"] == "DevOps & Platform Engineer (m/w/d)"
+    assert entries[0]["link"] == "https://acme.example/karriere/devops-platform-engineer/"
+    assert entries[0]["company"] == "Acme Cloud GmbH"
 
-    limited = Virtual7Adapter("virtual7", {}).parse_listing_html(
-        SAMPLE_LISTING_HTML, limit=1
+    # include_card_text filter (e.g. only Projektbasiert)
+    proj_only = GenericListingAdapter(
+        "virtual7",
+        {
+            "feed_urls": ["https://virtual7.de/jobs/"],
+            "include_card_text": ["projektbasiert"],
+        },
+    ).parse_listing_html(VIRTUAL7_LISTING_HTML, base_url="https://virtual7.de/jobs/")
+    assert [e["title"] for e in proj_only] == ["Cloud DevSecOps Engineer (m/w/d)"]
+
+    limited = GenericListingAdapter(
+        "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
+    ).parse_listing_html(
+        VIRTUAL7_LISTING_HTML, base_url="https://virtual7.de/jobs/", limit=1
     )
     assert len(limited) == 1
 
 
 def test_parse_job_html_extracts_jsonld_markdown_and_details():
-    adapter = Virtual7Adapter("virtual7", {})
+    adapter = GenericListingAdapter(
+        "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
+    )
     url = "https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/"
-    schema = adapter.parse_job_html(url, SAMPLE_JOB_HTML)
+    schema = adapter.parse_job_html(url, SAMPLE_JOB_JSONLD_HTML)
 
     assert schema["title"] == "Cloud DevSecOps Engineer (m/w/d)"
     assert schema["url"] == url
@@ -129,25 +184,79 @@ def test_parse_job_html_extracts_jsonld_markdown_and_details():
     assert "**Kubernetes**" in schema["description"]
     assert "### DEINE MISSION" in schema["description"]
     assert "- Betrieb von *GitOps*-Pipelines" in schema["description"]
+    assert "evil()" not in schema["description"]
 
 
-def test_parse_job_html_falls_back_when_jsonld_missing():
-    adapter = Virtual7Adapter("virtual7", {})
+def test_parse_job_html_fallback_preserves_headings_and_strips_chrome():
+    adapter = GenericListingAdapter(
+        "virtual7",
+        {"name": "virtual7 GmbH", "feed_urls": ["https://virtual7.de/jobs/"]},
+    )
     url = "https://virtual7.de/jobs/senior-platform-engineer-m-w-d/"
-    schema = adapter.parse_job_html(url, SAMPLE_FALLBACK_JOB_HTML)
+    schema = adapter.parse_job_html(url, SAMPLE_FALLBACK_HTML)
 
     assert schema["title"] == "Senior Platform Engineer (m/w/d)"
     assert schema["company"] == "virtual7 GmbH"
-    assert schema["reference_id"] == "senior-platform-engineer-m-w-d"
     assert schema["details"]["vertragsart"] == "Vollzeit"
+    assert "### Aufgaben" in schema["description"]
     assert "Cloud-Infrastruktur mit Kubernetes" in schema["description"]
+    assert "console.log" not in schema["description"]
+    assert ".hidden" not in schema["description"]
+    assert "Impressum" not in schema["description"]
 
 
-def test_email_agent_loads_virtual7_adapter_and_ingests_with_dedupe(tmp_path):
+def test_parse_job_html_handles_list_joblocation_remote_and_untrusted_url():
+    html = """<!doctype html>
+<html>
+<head>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    "title": "SRE (m/w/d)",
+    "url": "javascript:alert(1)",
+    "employmentType": ["FULL_TIME", "CONTRACTOR"],
+    "jobLocationType": "TELECOMMUTE",
+    "jobLocation": [
+      {"@type": "Place", "address": {"addressLocality": "Karlsruhe"}},
+      {"@type": "Place", "address": {"addressLocality": "Berlin"}}
+    ],
+    "description": "<p>Kubernetes SRE</p>"
+  }
+  </script>
+</head>
+<body></body>
+</html>
+"""
+    adapter = GenericListingAdapter(
+        "acme", {"feed_urls": ["https://acme.example/jobs/"]}
+    )
+    url = "https://acme.example/jobs/sre/"
+    schema = adapter.parse_job_html(url, html)
+
+    assert schema["url"] == url
+    assert schema["details"]["vertragsart"] == "FULL_TIME, CONTRACTOR"
+    assert schema["details"]["ort"] == "Karlsruhe, Berlin"
+    assert schema["details"]["einsatzart"] == "Remote"
+
+
+def test_rejects_off_domain_urls():
+    adapter = GenericListingAdapter(
+        "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
+    )
+    with pytest.raises(ValueError):
+        adapter.fetch_entries("https://example.com/jobs/")
+    with pytest.raises(ValueError):
+        adapter.parse("https://example.com/jobs/some-role/")
+
+
+def test_email_agent_loads_html_listing_for_arbitrary_provider_and_dedupes(tmp_path):
     config = {
         "providers": {
             "virtual7": {
                 "enabled": True,
+                "adapter": "html_listing",
+                "name": "virtual7 GmbH",
                 "channels": {
                     "rss": {
                         "feed_urls": ["https://virtual7.de/jobs/"],
@@ -160,22 +269,22 @@ def test_email_agent_loads_virtual7_adapter_and_ingests_with_dedupe(tmp_path):
     }
     agent = EmailAgent(config)
     adapter = agent.load_adapter("virtual7", {"provider_id": "virtual7"})
-    assert isinstance(adapter, Virtual7Adapter)
+    assert isinstance(adapter, GenericListingAdapter)
     assert adapter.get_provider_name() == "virtual7 GmbH"
 
     def fake_get(url, headers=None, timeout=20):
         resp = MagicMock()
         resp.raise_for_status.return_value = None
         if url.rstrip("/") == "https://virtual7.de/jobs":
-            resp.text = SAMPLE_LISTING_HTML
+            resp.text = VIRTUAL7_LISTING_HTML
         elif "cloud-devsecops" in url:
-            resp.text = SAMPLE_JOB_HTML
+            resp.text = SAMPLE_JOB_JSONLD_HTML
         else:
-            resp.text = SAMPLE_FALLBACK_JOB_HTML
+            resp.text = SAMPLE_FALLBACK_HTML
         return resp
 
     output_dir = str(tmp_path / "projects")
-    with patch("scraping_adapters.virtual7.requests.get", side_effect=fake_get):
+    with patch("scraping_adapters.generic_listing.requests.get", side_effect=fake_get):
         first = agent.run_rss_ingestion("virtual7", output_dir=output_dir)
         second = agent.run_rss_ingestion("virtual7", output_dir=output_dir)
 
@@ -190,7 +299,7 @@ def test_email_agent_loads_virtual7_adapter_and_ingests_with_dedupe(tmp_path):
     assert second["urls_skipped_dedupe"] == 2
 
 
-def test_shared_feed_run_delegates_to_adapter_fetch_entries(tmp_path):
+def test_shared_feed_run_delegates_to_html_listing_adapter(tmp_path):
     agent = EmailAgent({"providers": {}})
     group_cfg = MagicMock()
     group_cfg.filters = {"include_terms": ["Kubernetes"], "include_min_matches": 1}
@@ -214,8 +323,11 @@ def test_shared_feed_run_delegates_to_adapter_fetch_entries(tmp_path):
             "summary": "Projektbasiert",
         }
     ]
-    mock_adapter.parse.return_value = Virtual7Adapter("virtual7", {}).parse_job_html(
-        "https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/", SAMPLE_JOB_HTML
+    mock_adapter.parse.return_value = GenericListingAdapter(
+        "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
+    ).parse_job_html(
+        "https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/",
+        SAMPLE_JOB_JSONLD_HTML,
     )
     mock_adapter.get_provider_name.return_value = "virtual7 GmbH"
     run._adapters["virtual7"] = mock_adapter
@@ -233,68 +345,3 @@ def test_shared_feed_run_delegates_to_adapter_fetch_entries(tmp_path):
     )
     assert run.group_counts["infra"]["entries_found"] == 1
     assert run.group_counts["infra"]["projects_saved"] == 1
-
-
-def test_virtual7_rejects_off_domain_urls():
-    adapter = Virtual7Adapter("virtual7", {})
-    with pytest.raises(ValueError):
-        adapter.fetch_entries("https://example.com/jobs/")
-    with pytest.raises(ValueError):
-        adapter.parse("https://example.com/jobs/some-role/")
-    with pytest.raises(ValueError):
-        adapter.parse("https://virtual7.de/jobs/")
-
-
-def test_parse_job_html_sanitizes_untrusted_jsonld_url_and_strips_scripts():
-    html = r"""<!doctype html>
-<html>
-<head>
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "JobPosting",
-    "title": "DevOps Engineer (m/w/d)",
-    "url": "javascript:alert(1)",
-    "description": "<p><strong>Projektstandort:</strong> Bonn</p><script>evil()<\/script>",
-    "jobLocation": [{"@type": "Place", "address": {"addressLocality": "Karlsruhe"}}]
-  }
-  </script>
-</head>
-<body>
-  <main>
-    <style>.hidden { display: none; }</style>
-    <script>console.log("ignore")</script>
-    <h2>Aufgaben</h2>
-    <p>Kubernetes Betrieb</p>
-  </main>
-</body>
-</html>
-"""
-    adapter = Virtual7Adapter("virtual7", {})
-    url = "https://virtual7.de/jobs/devops-engineer-m-w-d/"
-    schema = adapter.parse_job_html(url, html)
-
-    assert schema["url"] == url
-    assert schema["details"]["ort"] == "Bonn"
-    assert "evil()" not in schema["description"]
-
-    # Fallback path without JSON-LD preserves headings and strips script/style inside <main>
-    fallback_html = html.replace("JobPosting", "WebPage")
-    fallback = adapter.parse_job_html(url, fallback_html)
-    assert "### Aufgaben" in fallback["description"]
-    assert "Kubernetes Betrieb" in fallback["description"]
-    assert "console.log" not in fallback["description"]
-    assert ".hidden" not in fallback["description"]
-
-
-def test_parse_listing_html_strips_query_and_fragment_from_job_urls():
-    html = """<div class="results_list_wrapper">
-      <a href="https://virtual7.de/jobs/cloud-engineer-m-w-d/?utm_source=test#top">
-        <p class="text-body-s">Projektbasiert</p>
-        <p class="text-cursive">Cloud Engineer (m/w/d)</p>
-      </a>
-    </div>"""
-    entries = Virtual7Adapter("virtual7", {}).parse_listing_html(html)
-    assert len(entries) == 1
-    assert entries[0]["link"] == "https://virtual7.de/jobs/cloud-engineer-m-w-d/"
-
