@@ -1,5 +1,6 @@
 {{- $hasInlineConfig := not (empty (or .Values.customConfig.configYaml .Values.customConfig.suitabilityRulesYaml .Values.customConfig.searchGroupFiltersYaml .Values.customConfig.schedulesJson)) }}
-{{- $seedSchedules := and .Values.persistence.enabled (not .Values.customConfig.existingConfigMap) (not (empty .Values.customConfig.schedulesJson)) }}
+{{- $hasManagedSchedules := not (empty .Values.managedSchedules) }}
+{{- $seedSchedules := and .Values.persistence.enabled (not $hasManagedSchedules) (not .Values.customConfig.existingConfigMap) (not (empty .Values.customConfig.schedulesJson)) }}
 {{- $hasInlineProfiles := not (empty .Values.customConfig.profiles) }}
 {{- $hasInlineSecrets := not (empty .Values.secrets) }}
 {{- $configMapName := .Values.customConfig.existingConfigMap | default (ternary (printf "%s-config" (include "project-bot.fullname" .)) "" $hasInlineConfig) }}
@@ -23,11 +24,14 @@ spec:
       {{- include "project-bot.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- $hasAnnotations := or .Values.podAnnotations (and (not .Values.customConfig.existingConfigMap) $hasInlineConfig) (and (not .Values.customConfig.existingProfilesConfigMap) $hasInlineProfiles) (and (not .Values.existingSecret) $hasInlineSecrets) }}
+      {{- $hasAnnotations := or .Values.podAnnotations (and (not .Values.customConfig.existingConfigMap) $hasInlineConfig) $hasManagedSchedules (and (not .Values.customConfig.existingProfilesConfigMap) $hasInlineProfiles) (and (not .Values.existingSecret) $hasInlineSecrets) }}
       {{- if $hasAnnotations }}
       annotations:
         {{- if and (not .Values.customConfig.existingConfigMap) $hasInlineConfig }}
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if $hasManagedSchedules }}
+        checksum/schedules: {{ include (print $.Template.BasePath "/configmap-schedules.yaml") . | sha256sum }}
         {{- end }}
         {{- if and (not .Values.customConfig.existingProfilesConfigMap) $hasInlineProfiles }}
         checksum/profiles: {{ include (print $.Template.BasePath "/configmap-profiles.yaml") . | sha256sum }}
@@ -90,8 +94,18 @@ spec:
               value: {{ .Values.llm.enabled | quote }}
             {{- $rssSchedule := .Values.rssSchedule | default dict }}
             {{- $rssScheduleId := $rssSchedule.id | default "" | toString | trim }}
-            {{- if $rssScheduleId }}
             {{- $extraEnv := .Values.env | default dict }}
+            {{- if and $hasManagedSchedules $rssScheduleId }}
+            {{- fail "Do not set both managedSchedules and rssSchedule.id; use managedSchedules for declarative schedules." }}
+            {{- end }}
+            {{- if $hasManagedSchedules }}
+            {{- if hasKey $extraEnv "PROJECT_BOT_MANAGED_SCHEDULES_FILE" }}
+            {{- fail "Do not set env.PROJECT_BOT_MANAGED_SCHEDULES_FILE when managedSchedules is configured; use managedSchedules values instead." }}
+            {{- end }}
+            - name: PROJECT_BOT_MANAGED_SCHEDULES_FILE
+              value: "/app/managed-schedules.yaml"
+            {{- end }}
+            {{- if $rssScheduleId }}
             {{- range $conflictKey := list "PROJECT_BOT_RSS_SCHEDULE_ID" "PROJECT_BOT_RSS_SCHEDULE_NAME" "PROJECT_BOT_RSS_SCHEDULE_DESCRIPTION" "PROJECT_BOT_RSS_SCHEDULE_ENABLED" "PROJECT_BOT_RSS_SCHEDULE_CRON" "PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE" }}
             {{- if hasKey $extraEnv $conflictKey }}
             {{- fail (printf "Do not set env.%s when rssSchedule.id is configured; use rssSchedule.* values instead." $conflictKey) }}
@@ -175,6 +189,12 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
+            {{- if $hasManagedSchedules }}
+            - name: managed-schedules
+              mountPath: /app/managed-schedules.yaml
+              subPath: managed-schedules.yaml
+              readOnly: true
+            {{- end }}
             {{- if $profilesConfigMapName }}
             - name: custom-profiles
               mountPath: /app/competency_profiles
@@ -197,6 +217,11 @@ spec:
         - name: custom-config
           configMap:
             name: {{ $configMapName }}
+        {{- end }}
+        {{- if $hasManagedSchedules }}
+        - name: managed-schedules
+          configMap:
+            name: {{ include "project-bot.fullname" . }}-schedules
         {{- end }}
         {{- if $profilesConfigMapName }}
         - name: custom-profiles
