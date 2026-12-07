@@ -227,6 +227,8 @@ class SchedulerManager:
             raise ValueError("PROJECT_BOT_RSS_SCHEDULE_ENABLED must be true or false")
         cron = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_CRON", "*/15 * * * *")
         timezone = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_TIME_ZONE", "Europe/Berlin")
+        managed_name = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_NAME", "").strip() or None
+        managed_description = os.environ.get("PROJECT_BOT_RSS_SCHEDULE_DESCRIPTION", "").strip() or None
         try:
             build_cron_trigger(cron, ZoneInfo(timezone))
         except (ValueError, KeyError) as exc:
@@ -236,8 +238,8 @@ class SchedulerManager:
         if previous is None:
             previous = Schedule(
                 id=schedule_id,
-                name="Freelancermap RSS",
-                description="Runs the RSS workflow at the deployment-managed cadence.",
+                name=managed_name or "Freelancermap RSS",
+                description=managed_description or "Runs the RSS workflow at the deployment-managed cadence.",
                 enabled=False,
                 workflow_type="cli_sequence",
                 cli_commands=[
@@ -248,6 +250,8 @@ class SchedulerManager:
             )
         self.schedules[schedule_id] = replace(
             previous,
+            name=managed_name or previous.name,
+            description=managed_description or previous.description,
             enabled=enabled == "true",
             cron_schedule=cron,
             timezone=timezone,

@@ -13,7 +13,7 @@ from scheduler_manager import CommandStep, ExecutionResult, Schedule, SchedulerM
 def schedules_file(tmp_path, monkeypatch):
     path = tmp_path / "schedules.json"
     monkeypatch.setattr(scheduler_manager, "SCHEDULES_FILE", path)
-    for key in ("ID", "ENABLED", "CRON", "TIME_ZONE"):
+    for key in ("ID", "NAME", "DESCRIPTION", "ENABLED", "CRON", "TIME_ZONE"):
         monkeypatch.delenv(f"PROJECT_BOT_RSS_SCHEDULE_{key}", raising=False)
     return path
 
@@ -140,3 +140,20 @@ def test_managed_schedule_is_read_only_over_http(schedules_file, monkeypatch):
         assert client.put(f"{base}/custom", json={"cron_schedule": "0 * * * *"}).status_code == 200
     finally:
         manager.stop()
+
+
+def test_managed_schedule_overrides_name_and_description(schedules_file, monkeypatch):
+    seed_schedules(schedules_file)
+    monkeypatch.setenv("PROJECT_BOT_RSS_SCHEDULE_ID", "existing-rss")
+    monkeypatch.setenv("PROJECT_BOT_RSS_SCHEDULE_ENABLED", "true")
+    monkeypatch.setenv("PROJECT_BOT_RSS_SCHEDULE_NAME", "Projekt-Feeds (Lokal)")
+    monkeypatch.setenv(
+        "PROJECT_BOT_RSS_SCHEDULE_DESCRIPTION",
+        "Scrapes all configured feeds locally",
+    )
+
+    manager = start_manager()
+    schedule = manager.get_schedule("existing-rss")
+    assert schedule.name == "Projekt-Feeds (Lokal)"
+    assert schedule.description == "Scrapes all configured feeds locally"
+    assert schedule.execution_history[0].run_id == "first-run"
