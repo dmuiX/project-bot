@@ -71,6 +71,8 @@ class EmailAgent:
                 from scraping_adapters.gulp import GulpAdapter as adapter_class
             elif provider_id == "solcom":
                 from scraping_adapters.solcom import SolcomAdapter as adapter_class
+            elif provider_id == "virtual7":
+                from scraping_adapters.virtual7 import Virtual7Adapter as adapter_class
             elif provider_id == "default":
                 from scraping_adapters.default import DefaultAdapter as adapter_class
             else:
@@ -1015,6 +1017,25 @@ class EmailAgent:
         })
         return enabled_providers
 
+    def fetch_provider_feed(
+        self,
+        provider_id: str,
+        feed_url: str,
+        limit: int = 5,
+        max_age_days: int = 7,
+        provider_config: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Fetch feed or listing entries for a provider.
+
+        If the provider's scraping adapter implements ``fetch_entries``, delegate to it
+        (e.g. for HTML job boards without a usable RSS feed); otherwise fetch via RSS.
+        """
+        adapter = self.load_adapter(provider_id, provider_config or {'provider_id': provider_id})
+        if getattr(adapter, 'supports_listing_fetch', False) is True:
+            return adapter.fetch_entries(feed_url, limit=limit, max_age_days=max_age_days)
+        return self.fetch_rss_feed(feed_url, limit, max_age_days=max_age_days)
+
     def fetch_rss_feed(self, feed_url: str, limit: int = 5, max_age_days: int = 7) -> List[Dict[str, Any]]:
         """
         Fetch and parse RSS feed entries, optionally filtered by age.
@@ -1463,7 +1484,13 @@ class EmailAgent:
             all_entries = []
             for feed_url in feed_urls:
                 try:
-                    entries = self.fetch_rss_feed(feed_url, limit, max_age_days=provider_max_age)
+                    entries = self.fetch_provider_feed(
+                        provider_id,
+                        feed_url,
+                        limit,
+                        max_age_days=provider_max_age,
+                        provider_config=provider_config,
+                    )
                     all_entries.extend(entries)
                 except Exception as e:
                     self.logger.error("Failed to fetch feed", extra={
@@ -1705,10 +1732,24 @@ class EmailAgent:
                 summary['provider_summaries'][provider_id] = provider_summary
                 continue
 
+            provider_rss_cfg = dict(
+                self.config.get('providers', {})
+                .get(provider_id, {})
+                .get('channels', {})
+                .get('rss', {})
+            )
+            provider_rss_cfg['provider_id'] = provider_id
+
             all_entries: List[Dict[str, Any]] = []
             for feed_url in feed_urls:
                 try:
-                    entries = self.fetch_rss_feed(feed_url, limit, max_age_days=max_age_days)
+                    entries = self.fetch_provider_feed(
+                        provider_id,
+                        feed_url,
+                        limit,
+                        max_age_days=max_age_days,
+                        provider_config=provider_rss_cfg,
+                    )
                     all_entries.extend(entries)
                 except Exception as e:
                     self.logger.error("Failed to fetch RSS feed for group", extra={

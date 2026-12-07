@@ -16,6 +16,8 @@ class BaseAdapter(ABC):
     scraped data into a unified schema.
     """
 
+    supports_listing_fetch: bool = False
+
     def __init__(self, provider_id: str, config: Dict[str, Any]):
         """
         Initialize the adapter.

@@ -403,27 +403,29 @@ class TestAPSchedulerSearchGroupIntegration:
 
         def make_group_job(group_id: str, entries: list):
             def _job():
-                with (
-                    patch("email_agent.EmailAgent.fetch_rss_feed", return_value=entries),
-                    patch("email_agent.EmailAgent.load_adapter") as mock_load,
-                    patch("email_agent.MarkdownRenderer") as mock_rend,
-                ):
-                    mock_adapter = MagicMock()
-                    mock_adapter.parse.side_effect = _fake_parse
-                    mock_adapter.get_provider_name.return_value = "freelancermap"
-                    mock_load.return_value = mock_adapter
-
-                    mock_renderer = MagicMock()
-                    mock_renderer.render.side_effect = _fake_render
-                    mock_rend.return_value = mock_renderer
-
-                    run_rss_ingestion_for_search_groups(
-                        fixture_config,
-                        output_dir=tmp_projects,
-                        dry_run=False,
-                        group_ids=[group_id],
-                    )
+                # Serialize global unittest.mock.patch calls across threads so
+                # concurrent patch/unpatch cannot leak a MagicMock onto EmailAgent.
                 with lock:
+                    with (
+                        patch("email_agent.EmailAgent.fetch_rss_feed", return_value=entries),
+                        patch("email_agent.EmailAgent.load_adapter") as mock_load,
+                        patch("email_agent.MarkdownRenderer") as mock_rend,
+                    ):
+                        mock_adapter = MagicMock()
+                        mock_adapter.parse.side_effect = _fake_parse
+                        mock_adapter.get_provider_name.return_value = "freelancermap"
+                        mock_load.return_value = mock_adapter
+
+                        mock_renderer = MagicMock()
+                        mock_renderer.render.side_effect = _fake_render
+                        mock_rend.return_value = mock_renderer
+
+                        run_rss_ingestion_for_search_groups(
+                            fixture_config,
+                            output_dir=tmp_projects,
+                            dry_run=False,
+                            group_ids=[group_id],
+                        )
                     executed_groups.append(group_id)
             _job.__name__ = f"rss_ingest_{group_id}"
             return _job
