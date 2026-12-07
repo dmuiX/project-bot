@@ -234,11 +234,11 @@ providers:
         max_emails: 50
         move_processed: true
 
-  # Example of any HTML career page / job board using the generic html_listing adapter
+  # Example of any company career page / job board using the career_page adapter
   # Works with Schema.org JobPosting JSON-LD (and <main>/<article> HTML fallback).
   # virtual7:
   #   enabled: true
-  #   adapter: html_listing
+  #   adapter: career_page
   #   name: "virtual7 GmbH"
   #   channels:
   #     rss:

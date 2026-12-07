@@ -81,8 +81,8 @@ class EmailAgent:
                 from scraping_adapters.gulp import GulpAdapter as adapter_class
             elif adapter_type == "solcom":
                 from scraping_adapters.solcom import SolcomAdapter as adapter_class
-            elif adapter_type == "html_listing":
-                from scraping_adapters.generic_listing import GenericListingAdapter as adapter_class
+            elif adapter_type == "career_page":
+                from scraping_adapters.career_page import CareerPageAdapter as adapter_class
             elif adapter_type == "default":
                 from scraping_adapters.default import DefaultAdapter as adapter_class
             else:
