@@ -234,18 +234,17 @@ providers:
         max_emails: 50
         move_processed: true
 
-  # Example of any company career page / job board using the career_page adapter
-  # Works with Schema.org JobPosting JSON-LD (and <main>/<article> HTML fallback).
+  # Example of any company jobs page (uses DefaultAdapter automatically — supports
+  # HTML job listings, RSS/Atom feeds, and Schema.org JobPosting JSON-LD detail pages)
   # virtual7:
   #   enabled: true
-  #   adapter: career_page
   #   name: "virtual7 GmbH"
   #   channels:
   #     rss:
   #       feed_urls: ["https://virtual7.de/jobs/"]
   #       limit: 100
   #       max_age_days: 0
-  #       # Optional tuning knobs for any career site:
+  #       # Optional filters/selectors:
   #       # link_selector: ".results_list_wrapper a[href]"
   #       # link_pattern: "^https://virtual7\\.de/jobs/[^/]+/?$"
   #       # url_exclude_patterns: ["/feed/?$"]

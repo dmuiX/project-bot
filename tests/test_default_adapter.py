@@ -1,4 +1,4 @@
-"""Tests for CareerPageAdapter (adapter: career_page) and listing-based ingestion."""
+"""Tests for DefaultAdapter (HTML job listings, RSS auto-detection, JobPosting JSON-LD)."""
 
 from unittest.mock import MagicMock, patch
 
@@ -6,7 +6,7 @@ import pytest
 
 from email_agent import EmailAgent
 from rss_feed_pipeline import SharedFeedRun
-from scraping_adapters.career_page import CareerPageAdapter
+from scraping_adapters.default import DefaultAdapter
 
 
 VIRTUAL7_LISTING_HTML = """<!doctype html>
@@ -105,7 +105,7 @@ SAMPLE_FALLBACK_HTML = """<!doctype html>
 
 
 def test_parse_listing_default_heuristic_extracts_and_deduplicates():
-    adapter = CareerPageAdapter(
+    adapter = DefaultAdapter(
         "virtual7",
         {"name": "virtual7 GmbH", "feed_urls": ["https://virtual7.de/jobs/"]},
     )
@@ -128,7 +128,7 @@ def test_parse_listing_default_heuristic_extracts_and_deduplicates():
 
 def test_parse_listing_supports_selector_patterns_card_filters_and_limit():
     # Works for any arbitrary career site via config alone
-    adapter = CareerPageAdapter(
+    adapter = DefaultAdapter(
         "acme",
         {
             "company": "Acme Cloud GmbH",
@@ -146,7 +146,7 @@ def test_parse_listing_supports_selector_patterns_card_filters_and_limit():
     assert entries[0]["company"] == "Acme Cloud GmbH"
 
     # include_card_text filter (e.g. only Projektbasiert)
-    proj_only = CareerPageAdapter(
+    proj_only = DefaultAdapter(
         "virtual7",
         {
             "feed_urls": ["https://virtual7.de/jobs/"],
@@ -155,7 +155,7 @@ def test_parse_listing_supports_selector_patterns_card_filters_and_limit():
     ).parse_listing_html(VIRTUAL7_LISTING_HTML, base_url="https://virtual7.de/jobs/")
     assert [e["title"] for e in proj_only] == ["Cloud DevSecOps Engineer (m/w/d)"]
 
-    limited = CareerPageAdapter(
+    limited = DefaultAdapter(
         "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
     ).parse_listing_html(
         VIRTUAL7_LISTING_HTML, base_url="https://virtual7.de/jobs/", limit=1
@@ -164,7 +164,7 @@ def test_parse_listing_supports_selector_patterns_card_filters_and_limit():
 
 
 def test_parse_job_html_extracts_jsonld_markdown_and_details():
-    adapter = CareerPageAdapter(
+    adapter = DefaultAdapter(
         "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
     )
     url = "https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/"
@@ -188,7 +188,7 @@ def test_parse_job_html_extracts_jsonld_markdown_and_details():
 
 
 def test_parse_job_html_fallback_preserves_headings_and_strips_chrome():
-    adapter = CareerPageAdapter(
+    adapter = DefaultAdapter(
         "virtual7",
         {"name": "virtual7 GmbH", "feed_urls": ["https://virtual7.de/jobs/"]},
     )
@@ -228,7 +228,7 @@ def test_parse_job_html_handles_list_joblocation_remote_and_untrusted_url():
 <body></body>
 </html>
 """
-    adapter = CareerPageAdapter(
+    adapter = DefaultAdapter(
         "acme", {"feed_urls": ["https://acme.example/jobs/"]}
     )
     url = "https://acme.example/jobs/sre/"
@@ -241,7 +241,7 @@ def test_parse_job_html_handles_list_joblocation_remote_and_untrusted_url():
 
 
 def test_rejects_off_domain_urls():
-    adapter = CareerPageAdapter(
+    adapter = DefaultAdapter(
         "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
     )
     with pytest.raises(ValueError):
@@ -255,7 +255,6 @@ def test_email_agent_loads_career_page_for_arbitrary_provider_and_dedupes(tmp_pa
         "providers": {
             "virtual7": {
                 "enabled": True,
-                "adapter": "career_page",
                 "name": "virtual7 GmbH",
                 "channels": {
                     "rss": {
@@ -269,7 +268,7 @@ def test_email_agent_loads_career_page_for_arbitrary_provider_and_dedupes(tmp_pa
     }
     agent = EmailAgent(config)
     adapter = agent.load_adapter("virtual7", {"provider_id": "virtual7"})
-    assert isinstance(adapter, CareerPageAdapter)
+    assert isinstance(adapter, DefaultAdapter)
     assert adapter.get_provider_name() == "virtual7 GmbH"
 
     def fake_get(url, headers=None, timeout=20):
@@ -284,7 +283,7 @@ def test_email_agent_loads_career_page_for_arbitrary_provider_and_dedupes(tmp_pa
         return resp
 
     output_dir = str(tmp_path / "projects")
-    with patch("scraping_adapters.career_page.requests.get", side_effect=fake_get):
+    with patch("scraping_adapters.default.requests.get", side_effect=fake_get):
         first = agent.run_rss_ingestion("virtual7", output_dir=output_dir)
         second = agent.run_rss_ingestion("virtual7", output_dir=output_dir)
 
@@ -323,7 +322,7 @@ def test_shared_feed_run_delegates_to_career_page_adapter(tmp_path):
             "summary": "Projektbasiert",
         }
     ]
-    mock_adapter.parse.return_value = CareerPageAdapter(
+    mock_adapter.parse.return_value = DefaultAdapter(
         "virtual7", {"feed_urls": ["https://virtual7.de/jobs/"]}
     ).parse_job_html(
         "https://virtual7.de/jobs/cloud-devsecops-engineer-m-w-d/",
@@ -345,3 +344,27 @@ def test_shared_feed_run_delegates_to_career_page_adapter(tmp_path):
     )
     assert run.group_counts["infra"]["entries_found"] == 1
     assert run.group_counts["infra"]["projects_saved"] == 1
+
+
+def test_default_adapter_auto_detects_rss_xml_feed():
+    rss_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>Jobs</title>
+  <item>
+    <title>Platform Engineer (m/w/d)</title>
+    <link>https://acme.example/jobs/platform-engineer/</link>
+    <description>Kubernetes &amp; GitOps</description>
+  </item>
+</channel></rss>"""
+    adapter = DefaultAdapter("acme", {"feed_urls": ["https://acme.example/jobs/feed/"]})
+    resp = MagicMock()
+    resp.raise_for_status.return_value = None
+    resp.headers = {"Content-Type": "application/rss+xml; charset=utf-8"}
+    resp.text = rss_xml
+
+    with patch("scraping_adapters.default.requests.get", return_value=resp):
+        entries = adapter.fetch_entries("https://acme.example/jobs/feed/", limit=10)
+
+    assert len(entries) == 1
+    assert entries[0]["title"] == "Platform Engineer (m/w/d)"
+    assert entries[0]["link"] == "https://acme.example/jobs/platform-engineer/"

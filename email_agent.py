@@ -63,33 +63,26 @@ class EmailAgent:
         """
         # Load provider-specific adapter from an explicit allowlist (no dynamic module names)
         provider_root_cfg = self.config.get('providers', {}).get(provider_id, {})
-        adapter_type = (
-            provider_config.get('adapter')
-            or provider_root_cfg.get('adapter')
-            or provider_id
-        )
         merged_config = {
             **{k: v for k, v in provider_root_cfg.items() if k != 'channels'},
             **provider_config,
         }
         try:
-            if adapter_type == "freelance":
+            if provider_id == "freelance":
                 from scraping_adapters.freelance import FreelanceAdapter as adapter_class
-            elif adapter_type == "freelancermap":
+            elif provider_id == "freelancermap":
                 from scraping_adapters.freelancermap import FreelancermapAdapter as adapter_class
-            elif adapter_type == "gulp":
+            elif provider_id == "gulp":
                 from scraping_adapters.gulp import GulpAdapter as adapter_class
-            elif adapter_type == "solcom":
+            elif provider_id == "solcom":
                 from scraping_adapters.solcom import SolcomAdapter as adapter_class
-            elif adapter_type == "career_page":
-                from scraping_adapters.career_page import CareerPageAdapter as adapter_class
-            elif adapter_type == "default":
+            elif provider_id == "default":
                 from scraping_adapters.default import DefaultAdapter as adapter_class
             else:
-                raise ImportError(f"Unsupported adapter provider: {adapter_type!r}")
+                from scraping_adapters.default import DefaultAdapter as adapter_class
 
             adapter = adapter_class(provider_id, merged_config)
-            self.logger.debug(f"Loaded provider-specific adapter: {adapter_class.__name__}")
+            self.logger.debug(f"Loaded scraping adapter: {adapter_class.__name__}")
             return adapter
         except (ImportError, AttributeError) as e:
             self.logger.warning(f"Provider-specific adapter not found for {provider_id}, falling back to default", extra={
@@ -100,7 +93,7 @@ class EmailAgent:
             # Fallback to default adapter
             try:
                 from scraping_adapters.default import DefaultAdapter
-                adapter = DefaultAdapter(provider_id, provider_config)
+                adapter = DefaultAdapter(provider_id, merged_config)
                 self.logger.debug("Loaded default adapter")
                 return adapter
             except Exception as fallback_error:
