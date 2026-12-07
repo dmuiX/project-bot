@@ -7,7 +7,7 @@ on:
         required: false
       GITOPS_DISPATCH_REPO:
         required: false
-      GITOPS_DISPATCH_APP_ID:
+      GITOPS_DISPATCH_APP_CLIENT_ID:
         required: false
       GITOPS_DISPATCH_APP_PRIVATE_KEY:
         required: false
@@ -219,11 +219,11 @@ jobs:
         env:
           DISPATCH_URL: ${{ secrets.GITOPS_DISPATCH_URL }}
           DISPATCH_REPO: ${{ secrets.GITOPS_DISPATCH_REPO }}
-          APP_ID: ${{ secrets.GITOPS_DISPATCH_APP_ID }}
+          APP_CLIENT_ID: ${{ secrets.GITOPS_DISPATCH_APP_CLIENT_ID }}
           APP_KEY: ${{ secrets.GITOPS_DISPATCH_APP_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          if [ -n "${DISPATCH_URL}" ] && [ -n "${DISPATCH_REPO}" ] && [ -n "${APP_ID}" ] && [ -n "${APP_KEY}" ]; then
+          if [ -n "${DISPATCH_URL}" ] && [ -n "${DISPATCH_REPO}" ] && [ -n "${APP_CLIENT_ID}" ] && [ -n "${APP_KEY}" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "Downstream GitOps dispatch App secrets not configured; skipping."
@@ -235,7 +235,7 @@ jobs:
         id: dispatch-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.GITOPS_DISPATCH_APP_ID }}
+          client-id: ${{ secrets.GITOPS_DISPATCH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GITOPS_DISPATCH_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ secrets.GITOPS_DISPATCH_REPO }}
