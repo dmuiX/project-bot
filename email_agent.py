@@ -62,23 +62,33 @@ class EmailAgent:
             AttributeError: If adapter class cannot be found
         """
         # Load provider-specific adapter from an explicit allowlist (no dynamic module names)
+        provider_root_cfg = self.config.get('providers', {}).get(provider_id, {})
+        adapter_type = (
+            provider_config.get('adapter')
+            or provider_root_cfg.get('adapter')
+            or provider_id
+        )
+        merged_config = {
+            **{k: v for k, v in provider_root_cfg.items() if k != 'channels'},
+            **provider_config,
+        }
         try:
-            if provider_id == "freelance":
+            if adapter_type == "freelance":
                 from scraping_adapters.freelance import FreelanceAdapter as adapter_class
-            elif provider_id == "freelancermap":
+            elif adapter_type == "freelancermap":
                 from scraping_adapters.freelancermap import FreelancermapAdapter as adapter_class
-            elif provider_id == "gulp":
+            elif adapter_type == "gulp":
                 from scraping_adapters.gulp import GulpAdapter as adapter_class
-            elif provider_id == "solcom":
+            elif adapter_type == "solcom":
                 from scraping_adapters.solcom import SolcomAdapter as adapter_class
-            elif provider_id == "virtual7":
-                from scraping_adapters.virtual7 import Virtual7Adapter as adapter_class
-            elif provider_id == "default":
+            elif adapter_type == "html_listing":
+                from scraping_adapters.generic_listing import GenericListingAdapter as adapter_class
+            elif adapter_type == "default":
                 from scraping_adapters.default import DefaultAdapter as adapter_class
             else:
-                raise ImportError(f"Unsupported adapter provider: {provider_id!r}")
+                raise ImportError(f"Unsupported adapter provider: {adapter_type!r}")
 
-            adapter = adapter_class(provider_id, provider_config)
+            adapter = adapter_class(provider_id, merged_config)
             self.logger.debug(f"Loaded provider-specific adapter: {adapter_class.__name__}")
             return adapter
         except (ImportError, AttributeError) as e:
