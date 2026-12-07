@@ -51,10 +51,13 @@ llm:
   enabled: true
 
 # Optional deployment-managed RSS scan schedule.
-# When id is set, enabled/cron/timeZone override the matching schedule on every startup
-# and lock it as read-only in the dashboard. Leave id empty to manage schedules in the UI.
+# When id is set, enabled/cron/timeZone (and optional name/description) override the
+# matching schedule on every startup and lock it as read-only in the dashboard.
+# Leave id empty to manage schedules in the UI.
 rssSchedule:
   id: ""
+  name: ""
+  description: ""
   enabled: false
   cron: "*/15 * * * *"
   timeZone: "Europe/Berlin"
