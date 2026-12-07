@@ -233,12 +233,17 @@ providers:
         max_age_days: 7
         max_emails: 50
         move_processed: true
-  #       max_age_days: 7
-  #       max_emails: 50
-  #       move_processed: true
+
+  # Example of virtual7 career portal (HTML job listing)
+  # virtual7:
+  #   enabled: true
+  #   channels:
   #     rss:
-  #       feed_urls: ["https://www.freelancermap.de/feeds/projekte/de.xml"]
-  #       limit: 5
+  #       feed_urls: ["https://virtual7.de/jobs/"]
+  #       limit: 100
+  #       max_age_days: 0
+  #       # Optional: filter by listing badge, e.g. ["Projektbasiert"] or ["Festanstellung"]
+  #       # employment_types: []
 
 # Configuration Notes:
 #

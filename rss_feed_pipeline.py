@@ -163,8 +163,15 @@ class SharedFeedRun:
 
     def _adapter(self, provider_id: str) -> Any:
         if provider_id not in self._adapters:
+            rss_cfg = dict(
+                self.config.get("providers", {})
+                .get(provider_id, {})
+                .get("channels", {})
+                .get("rss", {})
+            )
+            rss_cfg["provider_id"] = provider_id
             self._adapters[provider_id] = self.agent.load_adapter(
-                provider_id, {"provider_id": provider_id})
+                provider_id, rss_cfg)
         return self._adapters[provider_id]
 
     # ── Ein Feed ───────────────────────────────────────────────────────────────
@@ -175,7 +182,11 @@ class SharedFeedRun:
         counts = self._feed(label)
         try:
             self.feed_requests += 1
-            entries = self.agent.fetch_rss_feed(feed_url, limit, max_age_days)
+            adapter = self._adapter(provider_id)
+            if getattr(adapter, "supports_listing_fetch", False) is True:
+                entries = adapter.fetch_entries(feed_url, limit=limit, max_age_days=max_age_days)
+            else:
+                entries = self.agent.fetch_rss_feed(feed_url, limit, max_age_days)
         except Exception as exc:
             # Feed nicht abrufbar: nichts wird als gesehen vermerkt.
             self.feed_errors += 1

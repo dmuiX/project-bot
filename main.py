@@ -498,8 +498,8 @@ if __name__ == "__main__":
                          help="Run RSS ingestion for all enabled providers")
     parser.add_argument("--full-workflow", action="store_true",
                          help="Run complete workflow: RSS ingestion followed by email ingestion for all enabled providers")
-    parser.add_argument("--provider", default="freelancermap",
-                         help="Provider(s) for ingestion. Use 'all' for all enabled providers, comma-separated list for multiple, or single provider name (default: freelancermap)")
+    parser.add_argument("--provider", default="all",
+                         help="Provider(s) for ingestion. Use 'all' for all enabled providers, comma-separated list for multiple, or single provider name (default: all)")
     parser.add_argument("--dry-run", action="store_true",
                          help="Validate configuration and simulate ingestion without actual operations")
     parser.add_argument("--skip-evaluation", action="store_true",
