@@ -1,16 +1,16 @@
 """
-Generic HTML Job Listing Scraping Adapter
+Career Page Scraping Adapter
 
-Config-driven adapter for career pages and job boards that list postings as
-HTML links and publish job details via Schema.org JobPosting JSON-LD (or
-standard HTML <main>/<article> content).
+Config-driven adapter for company career pages and job boards that list
+postings as HTML links and publish job details via Schema.org JobPosting
+JSON-LD (or standard HTML <main>/<article> content).
 
 Example provider configuration in config.yaml:
 
     providers:
       virtual7:
         enabled: true
-        adapter: html_listing
+        adapter: career_page
         name: "virtual7 GmbH"
         channels:
           rss:
@@ -185,8 +185,8 @@ def _host_variants(host: str) -> Set[str]:
     return {h, f"www.{h}"}
 
 
-class GenericListingAdapter(BaseAdapter):
-    """Config-driven scraping adapter for HTML job listings + Schema.org JobPosting pages."""
+class CareerPageAdapter(BaseAdapter):
+    """Config-driven scraping adapter for career pages + Schema.org JobPosting detail pages."""
 
     supports_listing_fetch: bool = True
 
